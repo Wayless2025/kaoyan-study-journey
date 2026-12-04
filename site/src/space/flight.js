@@ -1,0 +1,89 @@
+import * as THREE from 'three';
+
+const { clamp, lerp } = THREE.MathUtils;
+const y = new THREE.Vector3(0,1,0);
+
+export function pose(x, y, z, tx, ty, tz, offsetX=0, offsetY=0) {
+  return { position:new THREE.Vector3(x,y,z), target:new THREE.Vector3(tx,ty,tz), offsetX, offsetY };
+}
+
+export class Flight {
+  constructor(camera, initial) {
+    this.camera = camera;
+    this.position = initial.position.clone();
+    this.target = initial.target.clone();
+    this.offsetX = initial.offsetX;
+    this.offsetY = initial.offsetY;
+    this.velocity = new THREE.Vector3();
+    this.orientation = new THREE.Quaternion();
+    this.look = new THREE.Matrix4();
+    this.previous = new THREE.Vector3();
+    this.pending = null;
+    this.apply(0);
+  }
+
+  get flying() { return Boolean(this.pending); }
+
+  start(destination, onArrival, immediate=false) {
+    const span = this.position.distanceTo(destination().position);
+    const duration = immediate ? 0 : clamp(.78+span*.025,.95,2.65);
+    this.pending = {
+      destination, onArrival, duration, elapsed:0,
+      start:this.position.clone(), target:this.target.clone(), velocity:this.velocity.clone().clampLength(0,30),
+      offsetX:this.offsetX, offsetY:this.offsetY, lift:Math.min(2.45,span*.051),
+    };
+    if (immediate) this.skip();
+  }
+
+  skip() {
+    if (!this.pending) return;
+    const { destination, onArrival } = this.pending;
+    const final = destination();
+    this.position.copy(final.position);
+    this.target.copy(final.target);
+    this.offsetX = final.offsetX;
+    this.offsetY = final.offsetY;
+    this.velocity.set(0,0,0);
+    this.pending = null;
+    this.apply(0);
+    onArrival();
+  }
+
+  update(dt, destination, moving=true) {
+    this.previous.copy(this.position);
+    if (this.pending) {
+      const flight = this.pending;
+      flight.elapsed += dt;
+      const t = clamp(flight.elapsed/flight.duration,0,1);
+      const next = flight.destination();
+      const ease = t*t*(3-2*t);
+      this.position.copy(flight.start).lerp(next.position,ease)
+        .addScaledVector(flight.velocity,flight.duration * t * (1-t)*(1-t));
+      this.position.y += flight.lift * Math.sin(Math.PI*t)**2;
+      this.target.copy(flight.target).lerp(next.target,ease);
+      this.offsetX = lerp(flight.offsetX,next.offsetX,ease);
+      this.offsetY = lerp(flight.offsetY,next.offsetY,ease);
+      if(t===1) {
+        this.pending = null;
+        flight.onArrival();
+      }
+    } else {
+      const factor = !moving ? 1 : 1-Math.exp(-dt*9.3);
+      this.position.lerp(destination.position,factor);
+      this.target.lerp(destination.target,factor);
+      this.offsetX = lerp(this.offsetX,destination.offsetX,factor);
+      this.offsetY = lerp(this.offsetY,destination.offsetY,factor);
+    }
+    if (dt>0) this.velocity.copy(this.position).sub(this.previous).multiplyScalar(1/dt);
+    this.apply(moving ? dt : 0);
+  }
+
+  apply(dt) {
+    this.camera.position.copy(this.position);
+    this.look.lookAt(this.position,this.target,y);
+    this.orientation.setFromRotationMatrix(this.look);
+    if (!dt) this.camera.quaternion.copy(this.orientation);
+    else this.camera.quaternion.slerp(this.orientation,1-Math.exp(-dt*25));
+    this.camera.updateMatrixWorld();
+  }
+}

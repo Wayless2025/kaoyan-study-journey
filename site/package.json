@@ -1,0 +1,8 @@
+{
+  "name": "odyssey-11408",
+  "private": true,
+  "type": "module",
+  "scripts": {"build":"node scripts/build.mjs","serve":"node scripts/serve.mjs"},
+  "dependencies": {"three":"0.180.0"},
+  "devDependencies": {"esbuild":"0.25.10"}
+}

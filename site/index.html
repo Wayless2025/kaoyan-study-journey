@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#05070c">
+  <meta name="description" content="ODYSSEY · 11408。一个人的考研星际航行。">
+  <title>ODYSSEY · 11408</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body data-scene="home">
+  <a class="skip" href="#records-entry">跳到学习记录</a>
+  <main id="expedition">
+    <div class="space" aria-label="星际航行视图">
+      <canvas id="sky" tabindex="0" aria-label="三维星图，用方向键旋转，用加减键缩放"></canvas>
+      <div class="cinema-shade" aria-hidden="true"></div>
+      <div class="world-labels" id="world-labels"></div>
+    </div>
+    <header class="navigation">
+      <button class="wordmark" type="button" data-flight="home">ODYSSEY<span> / 11408</span></button>
+      <nav aria-label="主导航">
+        <button type="button" data-flight="map">星图</button>
+        <button id="records-entry" type="button" data-records="practice">任务档案</button>
+        <button type="button" data-flight="logs">航行日志</button>
+        <a class="repo" href="https://github.com/Wayless2025/kaoyan-study-journey">GitHub</a>
+      </nav>
+    </header>
+
+    <section class="hero" id="hero" aria-labelledby="title">
+      <p class="eyebrow"><span class="signal" aria-hidden="true"></span>2027 考研计划</p>
+      <h1 id="title">ODYSSEY<span>11408</span></h1>
+      <p class="lede">一个人的考研星际航行。</p>
+      <div class="hero-actions">
+        <button class="primary" type="button" data-flight="map">启航 <span aria-hidden="true">✦</span></button>
+        <button class="text-action" type="button" data-records="practice">直接查看学习记录</button>
+      </div>
+    </section>
+
+    <section class="chart-copy" id="chart-copy" aria-labelledby="chart-title" hidden>
+      <p class="eyebrow">ODYSSEY · 11408</p>
+      <h2 id="chart-title">航行星图</h2>
+      <p>点选天体以抵达对应记录。</p>
+    </section>
+
+    <section class="brief" id="brief" aria-labelledby="brief-title" hidden>
+      <p id="brief-tag" class="eyebrow"></p>
+      <h2 id="brief-title"></h2>
+      <p id="brief-summary"></p>
+      <button type="button" class="primary" id="brief-records">查看任务档案</button>
+      <button type="button" class="text-action" data-flight="map">返回星图</button>
+    </section>
+
+    <aside id="world-tip" class="world-tip" hidden aria-hidden="true"></aside>
+    <aside id="planet-jump" class="planet-jump" hidden aria-label="星图目标"></aside>
+    <div class="transition-actions">
+      <button type="button" class="text-action" id="skip-flight" hidden>跳过航行</button>
+      <button type="button" class="text-action" id="reset-view" hidden>恢复总览</button>
+    </div>
+
+    <footer class="telemetry">
+      <div class="countdown" aria-label="初试倒计时">
+        <strong id="days">—</strong>
+        <div><span id="days-label">天后初试</span><time datetime="2026-12-19">2026.12.19</time></div>
+      </div>
+      <p id="view-status">正在准备星图</p>
+      <button type="button" id="quality" aria-label="切换渲染画质" title="切换渲染画质">画质<span id="quality-value">自动</span></button>
+    </footer>
+
+    <p id="fallback" class="fallback" hidden>当前浏览器无法开启实时星图，可直接查看全部学习记录。</p>
+    <noscript><p class="fallback">开启 JavaScript 可探索星图。<a href="https://github.com/Wayless2025/kaoyan-study-journey">查看完整仓库归档</a></p></noscript>
+  </main>
+
+  <dialog id="archive" class="archive" aria-labelledby="archive-title">
+    <div class="archive-shell">
+      <header class="archive-header">
+        <div><p class="eyebrow">ODYSSEY · 11408</p><h2 id="archive-title" tabindex="-1">任务档案</h2></div>
+        <button type="button" class="close" id="close-archive" aria-label="关闭档案">关闭</button>
+      </header>
+      <nav class="archive-tabs" id="archive-tabs" aria-label="档案分类"></nav>
+      <div id="archive-content" class="archive-content"></div>
+    </div>
+  </dialog>
+  <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
+</body>
+</html>
