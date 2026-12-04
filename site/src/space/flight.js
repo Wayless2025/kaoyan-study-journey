@@ -49,7 +49,7 @@ export class Flight {
     onArrival();
   }
 
-  update(dt, destination, moving=true) {
+  update(dt, destination, moving=true, avoid) {
     this.previous.copy(this.position);
     if (this.pending) {
       const flight = this.pending;
@@ -60,6 +60,7 @@ export class Flight {
       this.position.copy(flight.start).lerp(next.position,ease)
         .addScaledVector(flight.velocity,flight.duration * t * (1-t)*(1-t));
       this.position.y += flight.lift * Math.sin(Math.PI*t)**2;
+      avoid?.(this.position);
       this.target.copy(flight.target).lerp(next.target,ease);
       this.offsetX = lerp(flight.offsetX,next.offsetX,ease);
       this.offsetY = lerp(flight.offsetY,next.offsetY,ease);

@@ -22,8 +22,8 @@
       <button class="wordmark" type="button" data-flight="home">ODYSSEY<span> / 11408</span></button>
       <nav aria-label="主导航">
         <button type="button" data-flight="map">星图</button>
+        <button id="history-toggle" type="button" aria-controls="timeline" aria-expanded="false">时间航行</button>
         <button id="records-entry" type="button" data-records="practice">任务档案</button>
-        <button type="button" data-flight="logs">航行日志</button>
         <a class="repo" href="https://github.com/Wayless2025/kaoyan-study-journey">GitHub</a>
       </nav>
     </header>
@@ -31,7 +31,7 @@
     <section class="hero" id="hero" aria-labelledby="title">
       <p class="eyebrow"><span class="signal" aria-hidden="true"></span>2027 考研计划</p>
       <h1 id="title">ODYSSEY<span>11408</span></h1>
-      <p class="lede">一个人的考研星际航行。</p>
+      <p class="lede">一个不断生长的考研宇宙。</p>
       <div class="hero-actions">
         <button class="primary" type="button" data-flight="map">启航 <span aria-hidden="true">✦</span></button>
         <button class="text-action" type="button" data-records="practice">直接查看学习记录</button>
@@ -39,21 +39,34 @@
     </section>
 
     <section class="chart-copy" id="chart-copy" aria-labelledby="chart-title" hidden>
-      <p class="eyebrow">ODYSSEY · 11408</p>
-      <h2 id="chart-title">航行星图</h2>
-      <p>点选天体以抵达对应记录。</p>
+      <h2 id="chart-title" class="eyebrow">11408 星图</h2>
+      <p id="chart-count"></p>
     </section>
 
     <section class="brief" id="brief" aria-labelledby="brief-title" hidden>
       <p id="brief-tag" class="eyebrow"></p>
       <h2 id="brief-title"></h2>
       <p id="brief-summary"></p>
+      <p id="brief-context" hidden></p>
       <button type="button" class="primary" id="brief-records">查看任务档案</button>
-      <button type="button" class="text-action" data-flight="map">返回星图</button>
+      <button type="button" class="text-action" id="back-flight">返回星图</button>
     </section>
 
     <aside id="world-tip" class="world-tip" hidden aria-hidden="true"></aside>
-    <aside id="planet-jump" class="planet-jump" hidden aria-label="星图目标"></aside>
+    <details id="destinations" class="destinations" hidden>
+      <summary id="destinations-title">航行目录</summary>
+      <div id="planet-jump" class="destination-list" aria-label="航行目的地"></div>
+    </details>
+    <section id="timeline" class="timeline" hidden aria-labelledby="timeline-title">
+      <header><h2 id="timeline-title">时间航行</h2><button id="close-timeline" type="button" class="quiet">结束回放</button></header>
+      <div class="time-actions">
+        <button id="play-timeline" type="button" class="quiet">播放</button>
+        <input id="time-date" type="date" aria-label="回放日期">
+        <input id="time-range" type="range" aria-label="回放进度" min="0" value="0">
+      </div>
+      <p id="time-summary" class="metadata" aria-live="polite"></p>
+      <div id="time-entries" class="time-entries"></div>
+    </section>
     <div class="transition-actions">
       <button type="button" class="text-action" id="skip-flight" hidden>跳过航行</button>
       <button type="button" class="text-action" id="reset-view" hidden>恢复总览</button>
@@ -62,7 +75,7 @@
     <footer class="telemetry">
       <div class="countdown" aria-label="初试倒计时">
         <strong id="days">—</strong>
-        <div><span id="days-label">天后初试</span><time datetime="2026-12-19">2026.12.19</time></div>
+        <div><span id="days-label">天后初试</span><time id="exam-date"></time></div>
       </div>
       <p id="view-status">正在准备星图</p>
       <button type="button" id="quality" aria-label="切换渲染画质" title="切换渲染画质">画质<span id="quality-value">自动</span></button>

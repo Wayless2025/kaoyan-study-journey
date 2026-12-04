@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, lstat } from 'node:fs/promises';
+import { join, resolve, relative, isAbsolute } from 'node:path';
 
 const repo = 'https://github.com/Wayless2025/kaoyan-study-journey';
 const raw = 'https://raw.githubusercontent.com/Wayless2025/kaoyan-study-journey/main';
@@ -7,7 +7,6 @@ const pathUrl = (name) => name.split('/').map(encodeURIComponent).join('/');
 const workUrl = (path) => path ? `${repo}/tree/main/${pathUrl(path)}` : repo;
 const archiveUrl = (path) => `${repo}/blob/main/${pathUrl(path)}`;
 const subjects = ['政治', '英语一', '数学', '408'];
-const examDate = '2026-12-19';
 
 function parseDiary(text) {
   return text.split(/^## /m).slice(1).map((entry) => {
@@ -45,6 +44,8 @@ function normalize(record) {
   const numerator = record.ratio?.[0] ?? record.score;
   const denominator = record.ratio?.[1] ?? record.maximum;
   const author = [record.teacher, record.series].filter(Boolean).join(' ');
+  const orbitGroup = record.kind === '模拟题' ? author || '其他模拟题'
+    : [record.variant, record.part].filter(Boolean).join(' · ') || record.kind || '待分类';
   const secondPass = /二刷/.test(record.title);
   const group = [
     record.subject, record.kind, record.kind === '模拟题' ? record.year || '' : '',
@@ -53,27 +54,48 @@ function normalize(record) {
     secondPass ? '二刷' : '', denominator,
   ].filter(Boolean).join(' · ');
   return {
-    id: record.id, subject: record.subject, kind: record.kind,
-    title: record.short, year: record.year ?? null, score: numerator ?? null, max: denominator ?? null,
+    id: String(record.id), subject: record.subject || '待分类', kind: record.kind || '待分类',
+    title: record.short || record.title, originalTitle: record.title, year: record.year ?? null,
+    volume: record.volume === '—' ? null : record.volume, score: numerator ?? null, max: denominator ?? null,
     secondPass, part: record.part ?? '', group,
-    date: record.published_at.slice(0, 10), time: record.minutes,
+    orbitGroup, date: record.published_at?.slice(0, 10) || '', publishedAt: record.published_at || '',
+    examDate: record.exam_date?.slice(0, 10) || '', time: record.minutes ?? null, notes: record.notes ?? null,
     source: record.source,
     folder: workUrl(record.folder === '.' ? '' : record.folder),
-    images: record.images.map(({ file }) => ({ src: `${raw}/${pathUrl(file)}`, link: archiveUrl(file) })),
+    images: (record.images ?? []).filter(({file}) => file).map(({ file, available, bytes }) =>
+      ({file, src: `${raw}/${pathUrl(file)}`, link: archiveUrl(file), available, bytes})),
   };
 }
 
 export async function buildData(repository) {
-  const [manifest, diary, checkins, home] = await Promise.all([
+  const [manifest, diary, checkins, home, mission] = await Promise.all([
     readFile(join(repository, 'archive-manifest.json'), 'utf8').then(JSON.parse),
     readFile(join(repository, '每日记录.md'), 'utf8'),
     readFile(join(repository, '背诵打卡', 'README.md'), 'utf8'),
     readFile(join(repository, 'README.md'), 'utf8'),
+    readFile(join(repository, 'site', 'mission.json'), 'utf8').then(JSON.parse),
   ]);
-  const practices = [...manifest].reverse().map(normalize);
+  const unique = [...new Map(manifest.map((record) => [String(record.id),record])).values()];
+  let missingMedia = 0;
+  for (const record of unique) {
+    await Promise.all((record.images ?? []).map(async (item) => {
+      const file=item.file || '';
+      if (!/\.(webp|png|jpe?g|avif|gif)$/i.test(file) || /[\\:]/.test(file) || file.split('/').some((part)=>!part||part==='..'||part==='.')) {
+        throw new Error(`图片路径无效 ${record.id}`);
+      }
+      const path = resolve(repository,file);
+      const rootRelative = relative(repository,path);
+      if (!rootRelative || rootRelative.startsWith('..') || isAbsolute(rootRelative)) throw new Error(`图片路径无效 ${record.id}`);
+      const info=await lstat(path).catch(()=>null);
+      item.available=info?.isFile() ?? false;
+      item.bytes=item.available ? info.size : 0;
+      if (!item.available) missingMedia++;
+    }));
+  }
+  if (missingMedia) console.warn(`归档中有 ${missingMedia} 张图片在本次检出中缺失`);
+  const practices = unique.reverse().map(normalize);
   const logs = parseDiary(diary.replace(/\r\n/g, '\n'));
   const trail = parseCheckins(checkins.replace(/\r\n/g, '\n'));
-  if (new Set(practices.map(({ id }) => id)).size !== practices.length) throw new Error('同一作品有重复 ID');
   for (const [label, records] of [['日记', logs], ['打卡', trail]]) {
     if (new Set(records.map(({ date }) => date)).size !== records.length) throw new Error(`${label}日期有重复`);
   }
@@ -88,7 +110,7 @@ export async function buildData(repository) {
     };
   });
   return {
-    repo, examDate, subjects, practices, logs, trail, reading,
+    repo, examDate: mission.examDate, mission, subjects, practices, logs, trail, reading,
     counts: Object.fromEntries(subjects.map((subject) => [subject, practices.filter((entry) => entry.subject === subject).length])),
     images: practices.reduce((total, entry) => total + entry.images.length, 0),
     checkinUrl: archiveUrl('背诵打卡/README.md'),

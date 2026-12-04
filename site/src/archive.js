@@ -1,4 +1,5 @@
 import {el, link, score, daysBetween} from './dom.js';
+import { matches, subjectOrbits } from './records.js';
 
 const tabs=[['practice','练习原图'],['scores','成绩曲线'],['trail','打卡轨迹'],['logs','航行日志']];
 
@@ -51,7 +52,7 @@ function drawChart(canvas, entries) {
 }
 
 export class Archive {
-  constructor(store, onVisibility) {
+  constructor(store, {onVisibility,onLocate,onRecord}) {
     this.store=store;
     this.dialog=document.getElementById('archive');
     this.heading=document.getElementById('archive-title');
@@ -72,15 +73,63 @@ export class Archive {
       onVisibility(false);
     });
     this.onVisibility=onVisibility;
+    this.onLocate=onLocate;
+    this.onRecord=onRecord;
   }
 
-  open(tab='practice',subject) {
-    if(subject) this.subject=subject;
+  show() {
     if(!this.dialog.open){
       this.dialog.showModal();
       this.onVisibility(true);
     }
+    this.dialog.scrollTop=0;
+  }
+
+  open(tab='practice',subject,filters={}) {
+    if(subject) this.subject=subject;
+    this.filters=filters;
+    this.show();
     this.select(tab);
+    this.heading.focus();
+  }
+
+  openRecord(record) {
+    this.show();
+    this.chartObserver?.disconnect();
+    this.subject=record.subject;
+    this.heading.textContent=record.title;
+    for(const button of this.nav.children) button.setAttribute('aria-pressed','false');
+    const item=this.practiceItem(record);
+    this.content.replaceChildren(item);
+    item.open=true;
+    const related=this.store.practices.filter((candidate)=>candidate.id!==record.id
+      && candidate.subject===record.subject && candidate.orbitGroup===record.orbitGroup).slice(0,4);
+    if (related.length) {
+      const section=el('section');
+      const list=el('div','','archive-tools');
+      for (const next of related) {
+        const button=el('button',next.title,'quiet');
+        button.type='button';button.onclick=()=>this.onRecord(next);
+        list.append(button);
+      }
+      section.append(el('h3','同系列记录'),list);
+      this.content.append(section);
+    }
+    this.heading.focus();
+  }
+
+  mission() {
+    this.show();
+    this.chartObserver?.disconnect();
+    this.heading.textContent='初试任务';
+    for(const button of this.nav.children) button.setAttribute('aria-pressed','false');
+    const {examDate,schedule,results}=this.store.mission;
+    this.content.replaceChildren(el('p',`初试首日 ${examDate}`),link('教育部考试安排',schedule));
+    for (const [stage,name] of [['preliminary','初试成绩'],['interview','复试'],['admission','录取']]) {
+      const result=results.find((entry)=>entry.stage===stage);
+      this.content.append(el('h3',name),el('p',result?.text || '未揭晓'));
+      if (result?.url) this.content.append(link('查看结果来源',result.url));
+    }
     this.heading.focus();
   }
 
@@ -102,7 +151,8 @@ export class Archive {
   subjectSelect() {
     const select=el('select');
     select.setAttribute('aria-label','科目');
-    for(const value of ['全部',...this.store.subjects,'历程']) select.append(option(value));
+    const others=[...new Set(this.store.practices.map(({subject})=>subject).filter((subject)=>!this.store.subjects.includes(subject)))];
+    for(const value of ['全部',...this.store.subjects,...others]) select.append(option(value));
     select.value=this.subject;
     return select;
   }
@@ -111,26 +161,39 @@ export class Archive {
     const controls=el('div','','form-row');
     const subjects=this.subjectSelect();
     const kinds=el('select');kinds.setAttribute('aria-label','练习类型');
-    kinds.append(option('全部类型',''),...['真题','模拟题','错题集','学习记录','历程记录'].map(kind=>option(kind)));
+    const kindOptions=[...new Set(this.store.practices.map(({kind})=>kind))];
+    kinds.append(option('全部类型',''),...kindOptions.sort((a,b)=>a.localeCompare(b,'zh')).map((kind)=>option(kind)));
     const reading=el('select');reading.setAttribute('aria-label','英语阅读轮次');
     reading.append(option('所有轮次',''),option('阅读一刷','first'),option('阅读二刷','second'));
     const search=el('input');search.type='search';search.placeholder='搜索年份、试卷或关键词';
     search.setAttribute('aria-label','搜索练习');
-    controls.append(subjects,kinds,reading,search);
+    const series=el('select');series.setAttribute('aria-label','试卷系列');
+    const year=el('select');year.setAttribute('aria-label','试卷年份');
+    year.append(option('所有试卷年份',''),...[...new Set(this.store.practices.map((record)=>record.year).filter(Boolean))]
+      .sort((a,b)=>b-a).map((value)=>option(String(value))));
+    const date=el('input'); date.type='date';date.setAttribute('aria-label','考试或归档日期');
+    const minimum=el('input'); minimum.type='number';minimum.step='any';minimum.placeholder='最低原始分';
+    minimum.setAttribute('aria-label','最低原始分');
+    controls.append(subjects,kinds,reading,series,year,date,minimum,search);
+    date.value=this.filters?.date || '';
     const results=el('div');
     const count=el('p','','metadata'); count.setAttribute('aria-live','polite');
     const more=el('button','查看更多','small-button');more.type='button';
     this.content.append(controls,count,results,more);
 
+    const seriesOptions=(value)=>{
+      const names=[...new Set(this.store.practices.filter((record)=>subjects.value==='全部'||record.subject===subjects.value).map((record)=>record.orbitGroup))];
+      series.replaceChildren(option('全部系列',''),...names.sort((a,b)=>a.localeCompare(b,'zh')).map((name)=>option(name)));
+      if (names.includes(value)) series.value=value;
+    };
+    seriesOptions(this.filters?.series);
     const refresh=()=>{
       this.subject=subjects.value;
       const term=search.value.trim().toLowerCase();
       reading.hidden=this.subject!=='英语一';
-      const entries=this.store.practices.filter((item)=>
-        (this.subject==='全部'||item.subject===this.subject)
-        && (!kinds.value||item.kind===kinds.value)
+      const query={subject:this.subject,kind:kinds.value,series:series.value,year:year.value,date:date.value,minimum:minimum.value,term};
+      const entries=this.store.practices.filter((item)=>matches(item,query)
         && (reading.hidden||!reading.value||(item.part==='阅读'&&(reading.value==='second')===item.secondPass))
-        && (!term||[item.title,item.subject,item.kind,item.date,item.group].join(' ').toLowerCase().includes(term))
       );
       results.replaceChildren();
       count.textContent=`共 ${entries.length} 篇作品`;
@@ -138,7 +201,8 @@ export class Archive {
       if(!entries.length)results.append(el('p','这个筛选条件下没有记录。','archive-empty'));
       more.hidden=entries.length<=this.limit;
     };
-    for(const input of [subjects,kinds,reading,search]) input.addEventListener(input===search?'input':'change',()=>{
+    for(const input of [subjects,kinds,reading,series,year,date,minimum,search]) input.addEventListener(input===search || input===minimum ?'input':'change',()=>{
+      if(input===subjects) seriesOptions(series.value);
       this.limit=18;refresh();
     });
     more.onclick=()=>{this.limit+=18;refresh();};
@@ -151,20 +215,33 @@ export class Archive {
     const summary=el('summary');
     summary.append(headline,document.createTextNode(` · ${score(record)}`));
     const meta=el('p',
-      [record.subject,record.kind,`发布于 ${record.date}`,record.time ? `用时 ${record.time} 分钟` : '',`${record.images.length} 张图`].filter(Boolean).join(' · '),
+      [record.subject,record.orbitGroup,record.year ? `${record.year} 年卷` : '',record.volume,
+        `作答日 ${record.examDate||'未记录'}`,`发布日 ${record.date||'未记录'}`,
+        record.time!=null ? `用时 ${record.time} 分钟` : '用时未记录',`${record.images.length} 张图`].filter(Boolean).join(' · '),
       'metadata',
     );
     const tools=el('div','','archive-tools');
     tools.append(link('原图目录',record.folder));
     if(record.source) tools.append(link('抖音原作品',record.source));
+    if(subjectOrbits.has(record.subject)) {
+      const locate=el('button','定位考试天体','quiet'); locate.type='button';
+      locate.onclick=()=>{this.dialog.close();this.onLocate(record);};
+      tools.append(locate);
+    }
     details.append(summary,meta,tools);
+    if(record.notes) details.append(el('p',record.notes,'entry-prose'));
     details.addEventListener('toggle',()=>{
       if(!details.open || details.querySelector('.images'))return;
       const wrapper=el('div','','images');
       for(const [index,photo] of record.images.entries()) {
+        if (photo.available===false) {
+          wrapper.append(link(`图片 ${index+1} 暂缺 · 查看归档`,record.folder));
+          continue;
+        }
         const anchor=link('',photo.link);
         const image=el('img');
         image.src=photo.src;image.alt=`${record.title} 第 ${index+1} 张`;image.loading='lazy';image.decoding='async';
+        image.addEventListener('error',()=>anchor.replaceChildren(document.createTextNode(`原图 ${index+1} 暂不可用，打开归档`)),{once:true});
         anchor.append(image);wrapper.append(anchor);
       }
       details.append(wrapper);
@@ -233,14 +310,17 @@ export class Archive {
     this.content.append(links);
     const container=el('div','','trail-table');
     const list=table(['日期','扇贝','不背单词','刷词','墨墨政治','图片']);
-    for(const entry of [...this.store.trail].reverse())addRow(list.tBodies[0],[entry.date,...entry.counts,link(entry.imageLabel,entry.url)]);
+    const dates=this.filters?.date;
+    for(const entry of [...this.store.trail].reverse()) if(!dates||dates===entry.date) addRow(list.tBodies[0],[entry.date,...entry.counts,link(entry.imageLabel,entry.url)]);
     container.append(list);this.content.append(container);
   }
 
   logs() {
     this.content.append(link('日记原文',this.store.diaryUrl));
     for(const log of this.store.logs){
+      if (this.filters?.date && this.filters.date!==log.date) continue;
       const details=el('details');
+      if (this.filters?.date) details.open=true;
       const remaining=daysBetween(log.date,this.store.examDate);
       details.append(el('summary',`${log.date} · ${remaining>=0 ? `距考试 ${remaining} 天` : `考试后 ${-remaining} 天`}`));
       const prose=el('div','','entry-prose');

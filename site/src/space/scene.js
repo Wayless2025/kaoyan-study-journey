@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { byPlanet, catalog, createTextureCache, createWorlds } from './worlds.js';
 import { Flight, pose } from './flight.js';
 import { Quality } from './quality.js';
+import { createSatellites } from './satellites.js';
 
 export { catalog };
 
@@ -17,12 +18,12 @@ function makeLayeredStars() {
     return seed / 4294967296;
   }
   for(let layer=0; layer<3; layer++){
-    for(let i=0; i<[180,800,1450][layer]; i++){
+    for(let i=0; i<[88,410,1650][layer]; i++){
       const phi = random() * Math.PI * 2;
       const inclination = Math.acos(2 * random() - 1);
       const r = (layer===0 ? 18 : layer===1 ? 40 : 82) + random() * 30;
       vertices.push(r*Math.sin(inclination)*Math.cos(phi),r*Math.cos(inclination),r*Math.sin(inclination)*Math.sin(phi));
-      const brightness = .25 + .72 * random()**2;
+      const brightness = .14 + .76 * random()**3;
       colors.push(brightness*(.85+random()*.15),brightness*(.86+random()*.14),brightness);
     }
   }
@@ -33,11 +34,11 @@ function makeLayeredStars() {
   const context=stamp.getContext('2d');
   const light=context.createRadialGradient(16,16,0,16,16,16);
   light.addColorStop(0,'rgba(255,255,255,1)');
-  light.addColorStop(.35,'rgba(255,255,255,.7)');
+  light.addColorStop(.24,'rgba(255,255,255,.62)');
   light.addColorStop(1,'rgba(255,255,255,0)');
   context.fillStyle=light;context.fillRect(0,0,32,32);
   return new THREE.Points(geometry,new THREE.PointsMaterial({
-    map:new THREE.CanvasTexture(stamp), vertexColors:true, size:.081, sizeAttenuation:true, transparent:true, opacity:.86, depthWrite:false,
+    map:new THREE.CanvasTexture(stamp), vertexColors:true, size:.056, sizeAttenuation:true, transparent:true, opacity:.84, depthWrite:false,
   }));
 }
 
@@ -54,7 +55,10 @@ function traceTrajectory(checkins) {
     new THREE.PointsMaterial({color:'#e1ecf6',size:.19,sizeAttenuation:true,transparent:true,opacity:.8}));
   path.add(line,dots);
   path.visible = false;
-  return path;
+  return {path, show(cutoff) {
+    const visible=cutoff ? checkins.filter(({date})=>date<=cutoff).length : checkins.length;
+    line.geometry.setDrawRange(0,visible); dots.geometry.setDrawRange(0,visible);
+  }};
 }
 
 function circularCamera(target, yaw, pitch, distance, horizontal=0, vertical=0) {
@@ -63,7 +67,7 @@ function circularCamera(target, yaw, pitch, distance, horizontal=0, vertical=0) 
     target.x,target.y,target.z,horizontal,vertical);
 }
 
-export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady, onQuality, onLost}) {
+export function startSpace({canvas, labels, checkins, records, onSelect, onHover, onReady, onQuality, onLost}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias:false, powerPreference:'high-performance', alpha:false });
@@ -87,12 +91,13 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
   world.add(mood,makeLayeredStars());
   assets.get('sky').then((texture)=>{
     mood.material.map=texture;
-    mood.material.color.set('#7887ae');
+    mood.material.color.set('#5d6e92');
     mood.material.needsUpdate=true;
     schedule();
   }).catch(()=>{ mood.material.color.set('#05070c'); });
   mood.material.color.set('#05070c');
-  const path = traceTrajectory(checkins);
+  const trail = traceTrajectory(checkins);
+  const path = trail.path;
   world.add(path);
 
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -101,11 +106,13 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
   const events = {signal:listener.signal};
   let frame = 0, previous = 0, time = 0, width=1, height=1;
   let active = 'home', arrived = 'home', paused = false, disposed = false;
-  let yaw=.18, pitch=.49, distance=79;
+  let yaw=.14, pitch=.51, distance=94;
   const overview = {yaw,pitch,distance};
+  const subjectViews = new Map();
+  let zoom=1;
   const mouse = new THREE.Vector2();
   const hover = new THREE.Vector2();
-  const center = new THREE.Vector3(-1,1.3,-12);
+  const center = new THREE.Vector3(-2,2,-13);
   const projected = new THREE.Vector3();
   const raycaster = new THREE.Raycaster();
   const pointers = new Map();
@@ -114,6 +121,18 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
   let offsetX=Infinity, offsetY=Infinity;
   const quality = new Quality(size,onQuality,/swiftshader|llvmpipe|software|warp/i.test(gpu));
   const planets = createWorlds(world,assets,schedule);
+  const satellites = createSatellites(world,planets.bodies,records,assets,schedule);
+  const guidePoints=[];
+  const sun=planets.bodies.get('exam').position;
+  for (const {entry,position} of planets.bodies.values()) {
+    if (!entry.subject) continue;
+    const direction=position.clone().sub(sun).normalize();
+    guidePoints.push(sun.clone().addScaledVector(direction,byPlanet.get('exam').radius*2.4),
+      position.clone().addScaledVector(direction,-entry.radius*1.3));
+  }
+  const guides=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(guidePoints),
+    new THREE.LineBasicMaterial({color:0x6c8199,transparent:true,opacity:.14}));
+  world.add(guides);
   const controller = new Flight(camera,desired('home'));
   const observer = new ResizeObserver(size);
   observer.observe(canvas);
@@ -125,12 +144,28 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
     if (id==='home') return pose(.22+hover.x*.27,.38-hover.y*.13,8.1,0,0,0,mobile.matches ? -.225 : -.254,mobile.matches ? -.195 : .013);
     if (id==='map') return circularCamera(center,yaw,pitch,distance*(mobile.matches?1.58:1));
     if (id==='trail') return pose(38+hover.x,22.5,26,23,.65,-14,mobile.matches ? -.15 : -.12,-.035);
+    const moon=satellites.bodies.get(id);
+    if (moon) {
+      const target=moon.position;
+      const azimuth=Math.atan2(target.x-moon.parent.position.x,target.z-moon.parent.position.z);
+      return circularCamera(target,azimuth+yaw,pitch,moon.orbit.size*7.8*zoom,mobile.matches ? 0 : -.18,mobile.matches ? -.14 : .01);
+    }
     const item = planets.bodies.get(id);
     if (!item) return pose(12,21,48,0,0,0);
     const radius = item.entry.radius;
     const target = item.position;
-    return pose(target.x+Math.sin(yaw)*radius*3.42,target.y+Math.sin(pitch)*radius*2.25,
-      target.z+Math.cos(yaw)*radius*3.65,target.x,target.y,target.z,mobile.matches ? -.16 : -.23,mobile.matches ? -.15 : .02);
+    if (item.entry.subject) return circularCamera(target,yaw,pitch,radius*(mobile.matches?9.1:6.4)*zoom,
+      mobile.matches ? -.04 : -.12,mobile.matches ? -.1 : .01);
+    return circularCamera(target,yaw,pitch,radius*4.6*zoom,mobile.matches ? 0 : -.2);
+  }
+
+  function avoid(position) {
+    for (const {entry,position:center} of planets.bodies.values()) {
+      const buffer=entry.radius*1.16+.13;
+      const offset=position.clone().sub(center);
+      const distance=offset.length();
+      if (distance>0 && distance<buffer) position.addScaledVector(offset,buffer/distance-1);
+    }
   }
 
   function size() {
@@ -146,6 +181,7 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
   }
 
   function layoutLabels() {
+    const assigned=[];
     for (const def of catalog) {
       const button = labels.get(def.id);
       if (arrived!=='map' || controller.flying) {
@@ -155,9 +191,13 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
       projected.copy(planets.bodies.get(def.id).position).project(camera);
       const x=(projected.x+1)*width*.5;
       const y=(1-projected.y)*height*.5 + (mobile.matches ? 15 : 25);
-      const outside=x<34 || x>width-34 || y<88 || y>height-118 || projected.z>1;
+      const outside=x<41 || x>width-41 || y<58 || y>height-65 || projected.z>1
+        || assigned.some(({x:lastX,y:lastY})=>Math.abs(x-lastX)<66 && Math.abs(y-lastY)<32);
       if (button.hidden!==outside) button.hidden=outside;
-      if (!outside) button.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translateX(-50%)`;
+      if (!outside) {
+        assigned.push({x,y});
+        button.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
+      }
     }
   }
 
@@ -170,7 +210,9 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
     time+=dt;
     quality.record(milliseconds,!motion.matches);
     planets.update(time,!motion.matches);
-    controller.update(dt,desired(active),!motion.matches);
+    const inSpace=active!=='home' || controller.flying;
+    satellites.draw(time, active, inSpace);
+    controller.update(dt,desired(active),!motion.matches,avoid);
     if (Math.abs(offsetX-controller.offsetX)>.00012 || Math.abs(offsetY-controller.offsetY)>.00012) {
       offsetX=controller.offsetX; offsetY=controller.offsetY;
       camera.setViewOffset(width,height,width*offsetX,height*offsetY,width,height);
@@ -178,6 +220,8 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
     mood.position.copy(camera.position);
     mood.visible = !quality.software || quality.tier > 0;
     path.visible=active==='trail';
+    guides.visible=active==='map'&&!controller.flying;
+    satellites.lightNear(camera);
     const overviewVisible=controller.position.length()>13 && (active!=='home' || controller.flying);
     for(const {entry,group} of planets.bodies.values())group.visible=entry.id==='english'||overviewVisible||active!=='home'&&!controller.flying;
     renderer.render(world,camera);
@@ -190,11 +234,14 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
   }
 
   function hit(event) {
-    if (active!=='map' || controller.flying) return null;
+    if (controller.flying || active==='home') return null;
     const rect=canvas.getBoundingClientRect();
     mouse.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
     raycaster.setFromCamera(mouse,camera);
-    return raycaster.intersectObjects(planets.pickables,false)[0]?.object.userData.body;
+    const planet=raycaster.intersectObjects(planets.pickables,false)[0];
+    if (active==='map') return planet?.object.userData.body;
+    const parent=satellites.bodies.get(active)?.parent.entry.id ?? active;
+    return satellites.pick(raycaster.ray,parent,controller.position.distanceTo(controller.target)*(mobile.matches ? .031 : .014),planet?.distance ?? Infinity);
   }
 
   function reportHover(id,event) {
@@ -217,15 +264,15 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
 
   canvas.addEventListener('pointermove',(event)=>{
     if (pointers.has(event.pointerId)) pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
-    if(active==='map' && pointers.size===2) {
+    if(active!=='home' && pointers.size===2 && !controller.flying) {
       const [a,b]=[...pointers.values()];
       const next=Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
-      distance=clamp(distance*pinch/next,45,130);
+      magnify(pinch/next);
       pinch=next; schedule(); return;
     }
     if (!drag) {
       hover.set(event.clientX/width*2-1,event.clientY/height*2-1);
-      if(active==='map') reportHover(hit(event),event);
+      if(active!=='home') reportHover(hit(event),event);
       schedule(); return;
     }
     if(controller.flying || ['home','trail'].includes(active)) return;
@@ -256,10 +303,14 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
     schedule();
   },events);
 
+  function magnify(factor) {
+    if (active==='map') distance=clamp(distance*factor,50,150);
+    else zoom=clamp(zoom*factor,.62,1.64);
+  }
   canvas.addEventListener('wheel',(event)=>{
-    if(active!=='map' || event.ctrlKey || event.metaKey) return;
+    if(active==='home' || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    distance=clamp(distance*Math.exp(event.deltaY*.0011),45,130);
+    magnify(Math.exp(event.deltaY*.0011));
     schedule();
   },{...events,passive:false});
   canvas.addEventListener('keydown',(event)=>{
@@ -269,8 +320,8 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
     if(event.key==='ArrowRight') yaw+=radians(7);
     if(event.key==='ArrowUp') pitch=clamp(pitch+.09,.12,1.17);
     if(event.key==='ArrowDown') pitch=clamp(pitch-.09,.12,1.17);
-    if(event.key==='-' && active==='map') distance=clamp(distance*1.11,45,130);
-    if(['+','='].includes(event.key) && active==='map') distance=clamp(distance*.9,45,130);
+    if(event.key==='-') magnify(1.11);
+    if(['+','='].includes(event.key)) magnify(.9);
     schedule();
   },events);
 
@@ -295,10 +346,11 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
   function flyTo(id, callback) {
     if(id===active && !controller.flying){ callback(); return; }
     if(active==='map') Object.assign(overview,{yaw,pitch,distance});
+    if(byPlanet.get(active)?.subject) subjectViews.set(active,{yaw,pitch,zoom});
     active=id;
     hover.set(0,0);
     if(id==='map') ({yaw,pitch,distance}=overview);
-    else {yaw=.15;pitch=.14;}
+    else ({yaw,pitch,zoom}=subjectViews.get(id) ?? {yaw:.22,pitch:.44,zoom:1});
     if(byPlanet.has(id)) planets.load(id,quality.tier>0);
     const resolve=()=>{
       arrived=id;
@@ -311,19 +363,28 @@ export function startSpace({canvas, labels, checkins, onSelect, onHover, onReady
 
   return {
     flyTo,
+    filter(cutoff, group, ids) { satellites.filter(cutoff,group,ids); trail.show(cutoff); schedule(); },
     skip(){controller.skip();schedule();},
-    reset(){Object.assign(overview,{yaw:.18,pitch:.49,distance:79});({yaw,pitch,distance}=overview);schedule();},
+    reset(){Object.assign(overview,{yaw:.14,pitch:.51,distance:94});({yaw,pitch,distance}=overview);schedule();},
     pause(value){paused=value;previous=0;if(!value)schedule();},
     setQuality(value){quality.setMode(value);},
-    stats(){
-      return { ...quality.report(), active, arrived, flying:controller.flying,
+    stats(options={}){
+      const report={ ...quality.report(), active, arrived, flying:controller.flying,
         position:camera.position.toArray(), pixelWidth:canvas.width,pixelHeight:canvas.height,
-        gpu };
+        gpu, satellites:satellites.bodies.size, visibleSatellites:satellites.count(), drawCalls:renderer.info.render.calls };
+      if(options.subject) {
+        const point=new THREE.Vector3();
+        report.targets=[...satellites.bodies.values()].filter((body)=>body.visible&&body.record.subject===options.subject).map((body)=>{
+          point.copy(body.position).project(camera);
+          return { id:body.id, x:(point.x+1)*width*.5, y:(1-point.y)*height*.5, z:point.z };
+        });
+      }
+      return report;
     },
     dispose(){
       disposed=true; cancelAnimationFrame(frame); if(precompile)cancelIdle(precompile);
       listener.abort();observer.disconnect();
-      planets.dispose();assets.dispose();
+      satellites.dispose();planets.dispose();assets.dispose();
       world.traverse((object)=>{
         if(!object.isMesh && object.geometry){object.geometry.dispose();object.material?.map?.dispose();object.material?.dispose();}
       });

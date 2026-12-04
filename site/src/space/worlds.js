@@ -2,9 +2,9 @@ import * as THREE from 'three';
 
 export const catalog = [
   { id:'english', name:'英语一', subject:'英语一', tag:'近地轨道', position:[0,0,0], radius:3.05, map:'earth', atmosphere:'#72a9ff', tilt:-.19, spin:.022, rotation:1.74, period:1180 },
-  { id:'politics', name:'政治', subject:'政治', tag:'红砂航区', position:[17,2.1,-8], radius:2.8, map:'mars', atmosphere:'#ec9874', tilt:.30, spin:.016, rotation:.9, period:890 },
-  { id:'math', name:'数学', subject:'数学', tag:'陨石高原', position:[-14,3,-20], radius:2.32, map:'mercury', tilt:-.09, spin:.013, rotation:2.38, period:640 },
-  { id:'computing', name:'408', subject:'408', tag:'环面观测站', position:[12,-1,-32], radius:4.8, map:'saturn', atmosphere:'#e4b996', rings:true, tilt:-.34, spin:.035, rotation:.3, period:1500 },
+  { id:'politics', name:'政治', subject:'政治', tag:'红砂航区', position:[22,3.3,-6], radius:2.8, map:'mars', atmosphere:'#b87964', tilt:.30, spin:.016, rotation:.9, period:890 },
+  { id:'math', name:'数学', subject:'数学', tag:'陨石高原', position:[-28,-3,-28], radius:2.58, map:'mercury', atmosphere:'#ac997d', tilt:-.09, spin:.013, rotation:2.38, period:640 },
+  { id:'computing', name:'408', subject:'408', tag:'环面观测站', position:[15,1,-35], radius:4.8, map:'saturn', atmosphere:'#e4b996', rings:true, tilt:-.34, spin:.035, rotation:.3, period:1500 },
   { id:'exam', name:'初试', tag:'航行终点', position:[-16,11,9], radius:1.75, sun:true },
   { id:'trail', name:'航迹', tag:'背诵打卡', position:[27,4,-24], radius:.76, marker:'#92becb' },
   { id:'logs', name:'日志', tag:'备考日记', position:[-26,5,-29], radius:.8, marker:'#d9c4a9' },
@@ -239,6 +239,23 @@ function ringsMesh(radius, textures, axis) {
   return { orbit, ring };
 }
 
+function starMaterial(textures, requestFrame) {
+  const material = new THREE.ShaderMaterial({
+    vertexShader:vertex,
+    uniforms:{ atlas:{value:black}, clock:{value:0}, ready:{value:0} },
+    fragmentShader:
+      'varying vec2 tex; varying vec3 point; varying vec3 vNormal; uniform sampler2D atlas; uniform float clock; uniform float ready;\n'+
+      'void main(){ vec2 motion=vec2(sin(tex.y*31.+clock*.17)*.004,cos(tex.x*44.-clock*.1)*.002);\n'+
+      'vec3 surface=texture2D(atlas,tex+motion).rgb;\n'+
+      'float rim=pow(clamp(dot(normalize(cameraPosition-point),normalize(vNormal)),0.,1.),.35);\n'+
+      'float arc=.83+.17*sin(tex.x*21.+tex.y*13.+clock*.32);\n'+
+      'gl_FragColor=vec4(mix(vec3(2.4,.7,.18),surface*2.7,ready)*(.56+.44*rim)*arc,1.);\n'+
+      '#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+  });
+  textures.get('sun').then((asset)=>{material.uniforms.atlas.value=asset;material.uniforms.ready.value=1;requestFrame();}).catch(()=>{});
+  return material;
+}
+
 export function createWorlds(scene, textures, requestFrame, priority = 'home') {
   const bodies = new Map();
   const halo = glowTexture();
@@ -250,21 +267,22 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     const position = group.position;
     const { radius, sun, marker, map } = entry;
     const ringAxis = new THREE.Vector3(0,1,0);
-    const sphereGeometry = entry.id === 'english' ? front : sun || marker ? small : geometry;
+    const sphereGeometry = marker ? new THREE.IcosahedronGeometry(1,0) : entry.id === 'english' ? front : sun ? small : geometry;
     let globeMaterial, clouds, atmosphere, rings;
 
     if (sun || marker) {
-      globeMaterial = new THREE.MeshBasicMaterial({ color: sun ? '#fff0cc' : marker });
-      if(sun) textures.get('sun').then((texture)=>{
-        globeMaterial.map=texture;globeMaterial.color.set('#ffe6b2');globeMaterial.toneMapped=false;
-        globeMaterial.needsUpdate=true;requestFrame();
-      }).catch(()=>{});
+      globeMaterial = sun ? starMaterial(textures,requestFrame) : new THREE.MeshLambertMaterial({color:marker,flatShading:true});
       const light = new THREE.Sprite(new THREE.SpriteMaterial({
-        color: sun ? '#ffbd79' : marker, map:halo, transparent:true, opacity:sun ? .66 : .3,
+        color: sun ? '#ee9c5b' : marker, map:halo, transparent:true, opacity:sun ? .74 : .13,
         blending:THREE.AdditiveBlending, depthWrite:false,
       }));
-      light.scale.setScalar(radius*(sun ? 12 : 4));
+      light.scale.setScalar(radius*(sun ? 8.5 : 4));
       group.add(light);
+      if(marker) {
+        const collar=new THREE.Mesh(new THREE.TorusGeometry(radius*1.4,.031,6,64),new THREE.MeshBasicMaterial({color:marker}));
+        collar.rotation.set(1.23,.34,.28);
+        group.add(collar);
+      }
     } else {
       globeMaterial = new THREE.ShaderMaterial({
         vertexShader: vertex, fragmentShader: planetFragment,
@@ -273,7 +291,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           cloud:{ value:black }, rings:{ value:black }, sun:{ value:sunPosition }, body:{ value:position },
           ringAxis:{ value:ringAxis }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 },
           hasRings:{ value:entry.rings ? 1 : 0 }, cloudOffset:{ value:0 }, economy:{ value:0 },
-          baseTone:{ value:new THREE.Color(map==='earth' ? '#dbeaff' : '#fff9f2') },
+          baseTone:{ value:new THREE.Color(map==='earth' ? '#dbeaff' : map==='mars' ? '#eee2d8' : '#fff9f2') },
         },
       });
       if (entry.atmosphere) {
@@ -351,6 +369,11 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     update(time, motion) {
       if (!motion) return;
       for (const { entry, globe, clouds, position } of bodies.values()) {
+        if(entry.sun) {
+          globe.material.uniforms.clock.value=time;
+          globe.rotation.y=time*.019;
+        }
+        if(entry.marker) globe.rotation.set(time*.09,time*.16,.38);
         if (entry.spin) {
           globe.rotation.y = entry.rotation + time * entry.spin;
           const angle = time / entry.period;
@@ -365,6 +388,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     },
     quality(low) {
       for (const value of bodies.values()) {
+        if(value.entry.marker) continue;
         value.globe.geometry = low ? small : value.entry.id==='english' ? front : geometry;
         if (value.globe.material.uniforms?.economy) value.globe.material.uniforms.economy.value = low ? 1 : 0;
         if(value.clouds) value.clouds.geometry = value.globe.geometry;

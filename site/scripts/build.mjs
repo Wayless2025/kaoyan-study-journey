@@ -1,15 +1,37 @@
-import { cp, rm, mkdir, writeFile } from 'node:fs/promises';
+import { cp, rm, mkdir, writeFile, copyFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { buildData } from './data.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const repository = resolve(root, '..');
 const output = resolve(root, 'dist');
 if (dirname(output) !== resolve(root) || basename(output) !== 'dist') throw new Error('构建目录错误');
-const data = await buildData(resolve(root, '..'));
+const data = await buildData(repository);
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
+// Serve a bounded amount of original media from Pages, where it is only fetched
+// when a reader opens an album. Beyond the budget, retain the raw GitHub URL.
+let mediaBytes=0;
+const mediaBudget=300*1024*1024;
+const copies=new Map();
+for (const record of data.practices) for (const image of record.images) {
+  const {file,bytes}=image;
+  delete image.file;
+  delete image.bytes;
+  if(!image.available) continue;
+  if(!copies.has(file)) {
+    const source=join(repository,file);
+    if(mediaBytes+bytes>mediaBudget) continue;
+    const target=join(output,'media',file);
+    await mkdir(dirname(target),{recursive:true});
+    await copyFile(source,target);
+    mediaBytes+=bytes;
+    copies.set(file,'./media/'+file.split('/').map(encodeURIComponent).join('/'));
+  }
+  image.src=copies.get(file);
+}
 await Promise.all([
   cp(join(root, 'index.html'), join(output, 'index.html')),
   cp(join(root, 'style.css'), join(output, 'style.css')),
@@ -31,4 +53,4 @@ await build({
   chunkNames: 'chunks/[name]-[hash]',
   legalComments: 'none',
 });
-console.log(`ODYSSEY · ${data.practices.length} 篇作品 / ${data.images} 张图 / ${data.trail.length} 个打卡日 / ${data.logs.length} 篇日记`);
+console.log(`ODYSSEY · ${data.practices.length} 篇作品 / ${data.images} 张图 / ${data.trail.length} 个打卡日 / ${data.logs.length} 篇日记 / 同源图片 ${copies.size} 张`);
