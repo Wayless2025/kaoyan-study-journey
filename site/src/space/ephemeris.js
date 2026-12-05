@@ -23,10 +23,11 @@ export const orbitDay = (date) => (Date.parse(date + 'T04:00:00Z') - J2000 + 691
 export const orbitCalendarDate = (days) => new Date(J2000+days*86400000-69184+8*3600000).toISOString().slice(0,10);
 
 export const physicalBodies = {
-  math: { radiusKm:2439.4, gravity:22031.87, tilt:.034 * degree, displayAxis:26 },
-  english: { radiusKm:6378.137, gravity:398600.44, tilt:23.439 * degree, displayAxis:51 },
-  politics: { radiusKm:3396.19, gravity:42828.38, tilt:25.19 * degree, displayAxis:75 },
-  computing: { radiusKm:60268, gravity:37931207.8, tilt:26.73 * degree, displayAxis:139 },
+  math: { radiusKm:2439.4, gravity:22031.87, j2:.0000503, tilt:.034 * degree, displayAxis:26 },
+  english: { radiusKm:6378.137, gravity:398600.44, j2:.00108263, tilt:23.439 * degree, displayAxis:51 },
+  politics: { radiusKm:3396.19, gravity:42828.38, j2:.00196045, tilt:25.19 * degree, displayAxis:75 },
+  // Convert the Cassini coefficient from its 60330 km reference radius.
+  computing: { radiusKm:60268, gravity:37931207.8, j2:.016290573*(60330/60268)**2, tilt:26.73 * degree, displayAxis:139 },
 };
 export const saturnRingBounds = [74510,140580].map((km)=>km/physicalBodies.computing.radiusKm);
 
@@ -117,6 +118,13 @@ export function satellitePeriod(gravity, radiusKm) {
   return tau * Math.sqrt(radiusKm ** 3 / gravity) / 86400;
 }
 
+// First-order secular drift of the orbital plane and line of apsides.
+export function satellitePrecession(j2, axisInRadii, eccentricity, inclination, periodDays) {
+  const polar = Math.cos(inclination);
+  const factor = 1.5*j2*(tau/periodDays)/(axisInRadii*(1-eccentricity**2))**2;
+  return {nodeRate:-factor*polar,apsisRate:.5*factor*(5*polar*polar-1)};
+}
+
 // Area covered by two projected discs. Normalize by the radius of the Sun
 // so the same calculation applies to both a planetary eclipse and a transit.
 export function eclipseLight(separation, angularOccluder, angularSun) {
@@ -134,13 +142,19 @@ export function eclipseLight(separation, angularOccluder, angularSun) {
   return Math.max(0,Math.min(1,1-area/Math.PI));
 }
 
-export function moonPosition(orbit, elapsedDays, target) {
+export function moonPosition(orbit, elapsedDays, target, frameDays=elapsedDays) {
   const E=eccentricAnomaly(orbit.phase+tau*elapsedDays/orbit.periodDays,orbit.eccentricity);
-  const x=orbit.radius*(Math.cos(E)-orbit.eccentricity);
-  const z=orbit.radius*Math.sin(E)*Math.sqrt(1-orbit.eccentricity**2);
+  const radialX=orbit.radius*(Math.cos(E)-orbit.eccentricity);
+  const radialZ=orbit.radius*Math.sin(E)*Math.sqrt(1-orbit.eccentricity**2);
+  const apsis=orbit.apsisRate*frameDays;
+  const cosine=Math.cos(apsis), sine=Math.sin(apsis);
+  const x=radialX*cosine-radialZ*sine;
+  const z=radialX*sine+radialZ*cosine;
   const rotated=z*Math.cos(orbit.tilt);
-  target.x=x*Math.cos(orbit.node)-rotated*Math.sin(orbit.node);
+  const node=orbit.node+orbit.nodeRate*frameDays;
+  const nodeCos=Math.cos(node), nodeSin=Math.sin(node);
+  target.x=x*nodeCos-rotated*nodeSin;
   target.y=z*Math.sin(orbit.tilt);
-  target.z=-(x*Math.sin(orbit.node)+rotated*Math.cos(orbit.node));
+  target.z=-(x*nodeSin+rotated*nodeCos);
   return target;
 }

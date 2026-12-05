@@ -1,4 +1,4 @@
-import { physicalBodies, satellitePeriod } from './space/ephemeris.js';
+import { physicalBodies, satellitePeriod, satellitePrecession } from './space/ephemeris.js';
 
 export const subjectOrbits = new Map([
   ['英语一','english'], ['政治','politics'], ['数学','math'], ['408','computing'],
@@ -56,13 +56,17 @@ export function orbitFor(record, parentRadius, rings, lane=false) {
   const order=number>0 ? number*.104 : year>0 ? (year % 31)*.031 : hash(`phase:${record.id}`);
   const marker=learningRecord(record);
   const size=marker ? .15 : .106+hash(`size:${record.id}`)*.108;
+  const tilt=(group-.5)*(rings ? .057 : .33)+spread*(rings ? .026 : .055);
+  const eccentricity=.014+group*.054+Math.abs(spread)*.02;
+  const periodDays=satellitePeriod(physical?.gravity ?? 398600.44,(physical?.radiusKm ?? 6378.137)*radiusInRadii);
   return {
     radius: parentRadius*radiusInRadii,
     phase: (group+order+(hash(`phase:${record.id}`)-.5)*.044)*Math.PI*2,
-    tilt: (group-.5)*(rings ? .057 : .33)+spread*(rings ? .026 : .055),
+    tilt,
     node: hash(`node:${record.orbitGroup}`)*Math.PI*2,
-    eccentricity: .014+group*.054+Math.abs(spread)*.02,
-    periodDays: satellitePeriod(physical?.gravity ?? 398600.44,(physical?.radiusKm ?? 6378.137)*radiusInRadii),
+    eccentricity,
+    periodDays,
+    ...satellitePrecession(physical?.j2 ?? 0,radiusInRadii,eccentricity,tilt,periodDays),
     size,
     shadowRadius:size/5,
     shape: marker ? 3 : Math.floor(hash(`stone:${record.id}`)*3),

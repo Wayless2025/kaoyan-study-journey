@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { buildData } from './data.mjs';
 import { orbitFor, subjectOrbits, workDate, workTarget } from '../src/records.js';
-import { astronomicalUnitKm, eccentricAnomaly, eclipseLight, moonPosition, orbitDay, sampledOrbit, saturnRingBounds } from '../src/space/ephemeris.js';
+import { astronomicalUnitKm, eccentricAnomaly, eclipseLight, moonPosition, orbitDay, physicalBodies, sampledOrbit, satellitePrecession, saturnRingBounds } from '../src/space/ephemeris.js';
 
 const root=resolve(fileURLToPath(new URL('../..',import.meta.url)));
 const original=await buildData(root);
@@ -42,6 +42,11 @@ for(let step=0;step<=100;step++) {
   assert.ok(light>=previousLight && light<=1);
   previousLight=light;
 }
+const prograde=satellitePrecession(physicalBodies.computing.j2,3,.02,.02,.45);
+assert.ok(prograde.nodeRate<-.035 && prograde.nodeRate>-.041);
+assert.ok(prograde.apsisRate>.073 && prograde.apsisRate<.080);
+const reverse=satellitePrecession(physicalBodies.computing.j2,3,.02,Math.PI-.02,.45);
+assert.ok(Math.abs(prograde.nodeRate+reverse.nodeRate)<1e-12);
 const adjusted=original.practices.filter(({scoreExpression})=>scoreExpression==='145-5');
 assert.ok(adjusted.length>0 && adjusted.every(({score,max})=>score===140 && max===145));
 const sprint=original.practices.find(({title})=>title==='开始冲刺');
@@ -53,11 +58,13 @@ for (const record of original.practices) {
   if (!subjectOrbits.has(record.subject)) continue;
   const orbit=toOrbit(record);
   const start=moonPosition(orbit,0,{});
-  const end=moonPosition(orbit,orbit.periodDays,{});
+  const end=moonPosition(orbit,orbit.periodDays,{},0);
   assert.ok(Math.hypot(start.x-end.x,start.y-end.y,start.z-end.z)<1e-9);
   if(record.subject==='408') {
     assert.ok(orbit.radius*(1-orbit.eccentricity)>4.8*saturnRingBounds[1]);
     assert.ok(Math.abs(orbit.tilt)<.042);
+    const precessed=moonPosition(orbit,orbit.periodDays,{});
+    assert.ok(Math.hypot(start.x-precessed.x,start.y-precessed.y,start.z-precessed.z)>.02);
   }
   originalOrbits.set(workTarget(record.id),orbit);
 }

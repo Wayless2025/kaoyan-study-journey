@@ -90,14 +90,25 @@ export function createSatellites(world, planets, records, textures, redraw) {
   const planetDirection=new THREE.Vector3();
   const phaseRotation=new THREE.Quaternion();
 
+  function orbitBasis(orbit) {
+    return new THREE.Quaternion().setFromAxisAngle(spinAxis,orbit.node)
+      .multiply(phaseRotation.setFromAxisAngle(tiltAxis,orbit.tilt));
+  }
+
+  function orient(target, body, frame, time, rotation=0) {
+    const {orbit,orientation}=body;
+    target.copy(frame)
+      .multiply(phaseRotation.setFromAxisAngle(spinAxis,orbit.nodeRate*time))
+      .multiply(orientation)
+      .multiply(phaseRotation.setFromAxisAngle(spinAxis,rotation+orbit.apsisRate*time));
+  }
+
   for (const [subject,id] of subjectOrbits) {
     const parent=planets.get(id);
     const frame=new THREE.Quaternion();
     const entries=records.filter((record)=>record.subject===subject).map((record)=>{
       const orbit=orbitFor(record,parent.entry.radius,parent.entry.rings);
-      const orientation=new THREE.Quaternion().setFromAxisAngle(spinAxis,orbit.node)
-        .multiply(phaseRotation.setFromAxisAngle(tiltAxis,orbit.tilt));
-      return {id:workTarget(record.id),parent,record,date:workDate(record),position:new THREE.Vector3(),orbit,orientation};
+      return {id:workTarget(record.id),parent,record,date:workDate(record),position:new THREE.Vector3(),orbit,orientation:orbitBasis(orbit)};
     });
     for (const body of entries) bodies.set(body.id,body);
     const meshes=materials.map((material,shape)=>{
@@ -119,9 +130,11 @@ export function createSatellites(world, planets, records, textures, redraw) {
     for (const body of entries) {
       if (lanes.has(body.record.orbitGroup)) continue;
       const orbit=orbitFor(body.record,parent.entry.radius,parent.entry.rings,true);
-      const points=Array.from({length:101},(_,i)=>moonPosition({...orbit,phase:0},orbit.periodDays*i/100,new THREE.Vector3()));
+      const plane={...orbit,phase:0,node:0,tilt:0};
+      const points=Array.from({length:101},(_,i)=>moonPosition(plane,orbit.periodDays*i/100,new THREE.Vector3(),0));
       const lane=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),
         new THREE.LineBasicMaterial({color:0x98b1cf,transparent:true,opacity:.09,depthWrite:false}));
+      lane.userData={orbit,orientation:orbitBasis(orbit)};
       lane.visible=false;
       lanes.set(body.record.orbitGroup,lane);
       world.add(lane);
@@ -183,7 +196,7 @@ export function createSatellites(world, planets, records, textures, redraw) {
             focus.material=closeMaterials[shape];
             focus.material.color.copy(closeTint[shape]).multiplyScalar(.23+.77*lightFraction);
             focus.position.copy(body.position);
-            focus.quaternion.copy(frame).multiply(body.orientation).multiply(phaseRotation.setFromAxisAngle(spinAxis,rotation));
+            orient(focus.quaternion,body,frame,time,rotation);
             focus.scale.setScalar(orbit.size);
             continue;
           }
@@ -196,7 +209,7 @@ export function createSatellites(world, planets, records, textures, redraw) {
           }
           const rotation=time/orbit.periodDays*Math.PI*2+orbit.phase;
           dummy.position.copy(body.position);
-          dummy.quaternion.copy(frame).multiply(body.orientation).multiply(phaseRotation.setFromAxisAngle(spinAxis,rotation));
+          orient(dummy.quaternion,body,frame,time,rotation);
           dummy.scale.setScalar(orbit.size * (close ? 1 : 1.24));
           dummy.updateMatrix();
           if(!rated) tint.copy(naturalColor);
@@ -219,7 +232,7 @@ export function createSatellites(world, planets, records, textures, redraw) {
         line.visible=id===active && show && entries.some((body)=>body.date && (!date || body.date<=date) && body.record.orbitGroup===name);
         if(!line.visible) continue;
         line.position.copy(parent.position);
-        line.quaternion.copy(frame);
+        orient(line.quaternion,line.userData,frame,time);
         line.material.opacity=group===name ? .44 : group ? .035 : .095;
       }
     }
