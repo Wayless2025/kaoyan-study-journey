@@ -135,6 +135,14 @@ body[data-scene="map"] .transition-actions { right: 5vw; bottom: 9rem; }
 .countdown time, .countdown span { display: block; font-size: .875rem; line-height: 1.4; }
 .countdown time, #view-status { color: var(--dim); }
 #view-status { font-size: .875rem; text-align: center; }
+.view-tools {display:flex;align-items:center;flex-shrink:0;gap:.35rem;pointer-events:auto;}
+#soundtrack {position:relative;}
+#soundtrack summary {display:flex;align-items:center;cursor:pointer;list-style:none;}
+#soundtrack summary::-webkit-details-marker {display:none;}
+.sound-options {position:absolute;bottom:100%;right:0;width:max-content;max-width:calc(100vw - 3rem);padding:.35rem .65rem;background:#0c111a;color:var(--paper);border:1px solid var(--line);}
+.sound-buttons {display:flex;align-items:center;gap:.65rem;}
+.sound-options [disabled] {opacity:.48;cursor:default;}
+#sound-message {max-width:13rem;margin:.3rem 0 .5rem;font-size:.8rem;color:var(--dim);}
 #quality { flex-shrink: 0; pointer-events: auto; }
 #quality span { margin-left: .6rem; color: var(--dim); }
 .fallback { position: absolute; top: 6rem; left: 7vw; width: min(26rem,85vw); background: #1a2335; padding: .7rem 1rem; z-index: 2; }

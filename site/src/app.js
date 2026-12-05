@@ -1,6 +1,7 @@
 import { Archive } from './archive.js';
 import { el, beijingDay, daysBetween, score } from './dom.js';
 import { learningRecord, matches, subjectOrbits, workDate, workTarget, workTitle } from './records.js';
+import { connectSoundtrack } from './soundtrack.js';
 import { Timeline } from './timeline.js';
 
 const $=(id)=>document.getElementById(id);
@@ -28,6 +29,7 @@ let exactScale=false;
 let pendingAction;
 let orbitalPlaying=false;
 let orbitalDate='';
+connectSoundtrack();
 
 function whenReady(action) {
   if(document.body.dataset.ready) action();

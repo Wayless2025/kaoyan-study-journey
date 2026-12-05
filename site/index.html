@@ -92,7 +92,21 @@
         <div><span id="days-label">天后初试</span><time id="exam-date"></time></div>
       </div>
       <p id="view-status">正在准备星图</p>
-      <button type="button" id="quality" aria-label="切换渲染画质" title="切换渲染画质">画质<span id="quality-value">自动</span></button>
+      <div class="view-tools">
+        <details id="soundtrack">
+          <summary class="quiet">配乐</summary>
+          <div class="sound-options">
+            <div class="sound-buttons">
+              <button type="button" class="quiet" id="choose-track">选择音频文件</button>
+              <button type="button" class="quiet" id="play-track" disabled>播放</button>
+            </div>
+            <p id="sound-message" role="status" hidden></p>
+            <input type="file" id="track-file" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden>
+            <audio id="track-player" loop preload="none" hidden></audio>
+          </div>
+        </details>
+        <button type="button" id="quality" aria-label="切换渲染画质" title="切换渲染画质">画质<span id="quality-value">自动</span></button>
+      </div>
     </footer>
 
     <p id="fallback" class="fallback" hidden>当前浏览器无法开启实时星图，可直接查看全部学习记录。</p>
