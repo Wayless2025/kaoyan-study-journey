@@ -42,7 +42,7 @@ function circularCamera(target, yaw, pitch, distance, horizontal=0, vertical=0) 
     target.x,target.y,target.z,horizontal,vertical);
 }
 
-export function startSpace({canvas, labels, checkins, records, epoch, priority, onSelect, onHover, onReady, onQuality, onLost, onSkyDate, onOrbitEnd, onObserved, onObservedClock}) {
+export function startSpace({canvas, labels, checkins, records, epoch, priority, onSelect, onHover, onReady, onQuality, onLost, onSkyDate, onOrbitEnd, onObserved, onObservedClock, onRover}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias:false, powerPreference:'high-performance', alpha:false });
@@ -98,6 +98,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   let scaleBlend=0, perspective=1, perspectiveFocus='english', trueScale=false;
   let physicalSpacing=false, spacingBlend=0;
   let groundTrack=false;
+  let roverSite=null, roverActive=false;
   let orbitalDays=0, orbitalPlaying=false, reportedDate='';
   let yaw=-.23, pitch=.66, distance=1;
   const overview = {yaw,pitch,distance};
@@ -127,6 +128,10 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const quality = new Quality(size,onQuality,/swiftshader|llvmpipe|software|warp/i.test(gpu));
   const planets = createWorlds(world,assets,schedule,priority);
   planets.update(day,0,0);
+  const siteDirection=new THREE.Vector3(), siteNormal=new THREE.Vector3(), arrowAxis=new THREE.Vector3(0,0,1);
+  const roverSiteMarker=new THREE.Mesh(new THREE.RingGeometry(.010,.016,28),new THREE.MeshBasicMaterial({color:'#ffe0a7',side:THREE.DoubleSide}));
+  roverSiteMarker.visible=false;
+  world.add(roverSiteMarker);
   const satellites = createStudyMarkers(world,planets.bodies,records);
   const observed=createObservedOrbits(world,planets.bodies,assets,schedule,planets.terrestrialFrame);
   const guides=new Map();
@@ -231,6 +236,13 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     }
     const radius = item.entry.radius;
     const target = item.position;
+    if(id==='politics' && roverActive) {
+      siteNormal.copy(siteDirection).applyQuaternion(item.globe.quaternion);
+      const longitude=Math.atan2(siteNormal.x,siteNormal.z);
+      const latitude=Math.asin(clamp(siteNormal.y,-1,1));
+      return circularCamera(target,longitude+yaw*.45,clamp(latitude+pitch*.22,-orbitPitchLimit,orbitPitchLimit),
+        radius*(mobile.matches?4.8:4.05)*zoom,mobile.matches ? -.04 : -.15,mobile.matches ? -.1 : .01);
+    }
     const solarAngle=Math.atan2(-target.x,-target.z);
     if (item.entry.subject) return circularCamera(target,solarAngle+yaw+.59,pitch,radius*(mobile.matches?10.6:7.5)*zoom,
       mobile.matches ? -.04 : -.115,mobile.matches ? -.1 : .01);
@@ -360,6 +372,15 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     spacingBlend=motion.matches ? targetSpacing : THREE.MathUtils.lerp(spacingBlend,targetSpacing,1-Math.exp(-dt*4));
     if(Math.abs(spacingBlend-targetSpacing)<.002)spacingBlend=targetSpacing;
     observed.update(stamp,day,nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked,spacingBlend,groundTrack);
+    roverSiteMarker.visible=active==='politics' && roverActive && !archiveVisible;
+    if(roverSiteMarker.visible) {
+      const mars=planets.bodies.get('politics');
+      const radius=mars.globe.material.uniforms.radius.value;
+      siteNormal.copy(siteDirection).applyQuaternion(mars.globe.quaternion);
+      roverSiteMarker.position.copy(mars.position).addScaledVector(siteNormal,radius*1.004);
+      roverSiteMarker.quaternion.setFromUnitVectors(arrowAxis,siteNormal);
+      roverSiteMarker.scale.setScalar(radius);
+    }
     if(tracked && (replayFinished || timestamp-replayLastReport>550)) {
       replayLastReport=timestamp;
       reportObservedClock();
@@ -541,6 +562,16 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     onReady();
     schedule();
     observed.load().then(()=>{if(!disposed)onObserved();});
+    fetch('./assets/observation/mars-waypoint.json',{signal:AbortSignal.timeout(7500)})
+      .then(async (response)=>{
+        if(!response.ok)return;
+        const {latitude,longitude,sol}=await response.json();
+        if(disposed || !Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isInteger(sol))return;
+        roverSite={latitude,longitude,sol};
+        const lat=radians(latitude),lon=radians(longitude);
+        siteDirection.set(Math.cos(lat)*Math.cos(lon),Math.sin(lat),-Math.cos(lat)*Math.sin(lon));
+        onRover();
+      }).catch(()=>{});
     stars.load();
     precompile=idle(()=>{
       if (disposed) return;
@@ -575,7 +606,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     if(byPlanet.get(active)?.subject) subjectViews.set(active,{yaw,pitch,zoom});
     active=id;
     tracked=null;
+    roverActive=false;
     resetObservedClock();
+    onRover();
     hover.set(0,0);
     hoverProbe=null;
     highlighted=null;
@@ -598,6 +631,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     filter(cutoff, group, ids) {
       usesArchiveDate=Boolean(cutoff);
       if(usesArchiveDate && tracked){tracked=null;resetObservedClock();}
+      if(usesArchiveDate && roverActive){roverActive=false;onRover();}
       dateOffset=cutoff ? orbitDay(cutoff)-epochDay : 0;
       updateGuides(usesArchiveDate || studyMarkers ? epochDay+dateOffset : tdbDayNow());
       satellites.filter(cutoff,group,ids); trail.show(cutoff); schedule();
@@ -606,7 +640,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       if(studyMarkers===value)return;
       studyMarkers=value;
       tracked=null;
+      roverActive=false;
       resetObservedClock();
+      onRover();
       updateGuides(value || usesArchiveDate ? epochDay+dateOffset : tdbDayNow());
       schedule();
     },
@@ -614,7 +650,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       const item=observed.entries.get(id);
       if(!item?.group.visible || item.info.parent!==active)return false;
       tracked=tracked===id ? null : id;
+      roverActive=false;
       resetObservedClock();
+      onRover();
       controller.start(()=>desired(active),()=>{},motion.matches,clearance);
       schedule();
       return Boolean(tracked);
@@ -642,6 +680,17 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       schedule();
     },
     groundTrack(){groundTrack=!groundTrack;reportObservedClock();schedule();},
+    roverSite(){return roverSite ? {...roverSite,active:roverActive} : null;},
+    focusRover(){
+      if(!roverSite || active!=='politics' || studyMarkers || usesArchiveDate)return;
+      roverActive=!roverActive;
+      tracked=null;
+      resetObservedClock();
+      onObserved();
+      onRover();
+      controller.start(()=>desired(active),()=>{},motion.matches,clearance);
+      schedule();
+    },
     observedOptions(parent) {
       return [...observed.entries.values()].filter((item)=>item.info.parent===parent &&
           observed.available(item.info.id,utcFromTdb(day)))
@@ -684,6 +733,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
         report.observedSpacing=spacingBlend;
         report.groundTrack=observed.groundTrack();
         report.groundFootprint=observed.groundFootprint();
+        report.roverSite=roverSiteMarker.visible ? roverSite : null;
         report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).ephemeris]));
         report.sunlight=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.sunlightGain.value]));
         report.renderedBodies=Object.fromEntries(markerBodies.map(({entry,position,group})=>[entry.id,
@@ -696,6 +746,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       disposed=true; clearInterval(observationClock); cancelAnimationFrame(frame); if(precompile)cancelIdle(precompile);
       listener.abort();observer.disconnect();
       stars.dispose();dust.dispose();observed.dispose();satellites.dispose();planets.dispose();assets.dispose();
+      roverSiteMarker.geometry.dispose();roverSiteMarker.material.dispose();
       world.traverse((object)=>{
         if(!object.isMesh && object.geometry){object.geometry.dispose();object.material?.map?.dispose();object.material?.dispose();}
       });

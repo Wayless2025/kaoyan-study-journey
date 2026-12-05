@@ -163,6 +163,7 @@ body[data-scene="map"] .transition-actions { right: 5vw; bottom: 9rem; }
 .observed-orbits button {text-align:left;}
 .observed-orbits button[aria-pressed="true"] {color:#efc284;}
 .observed-orbits p {font-size:.75rem;color:var(--dim);margin:.4rem .35rem;}
+.mars-coordinates {display:block;white-space:nowrap;}
 @media(max-width:700px) {.observed-orbits {right:1.15rem;top:6.9rem;}}
 .archive-shell { padding: clamp(1rem,3.8vw,2.65rem); }
 .archive-header { display: flex; justify-content: space-between; align-items: start; gap: 1rem; padding-bottom: .85rem; border-bottom: 1px solid var(--line); }
@@ -250,6 +251,7 @@ body:has(.archive[open][data-view="work"]) .brief { visibility: hidden; }
   body[data-scene="map"] .transition-actions { right: 1.1rem; bottom: 7.85rem; }
   .telemetry { min-height: 4.7rem; inset: auto 1.15rem 0; }
   #view-status { font-size: .8rem; line-height: 1.25; text-wrap: balance; }
+  body:not([data-scene="flight"]) #view-status { display: none; }
   #quality { padding-inline: .4rem; }
   #quality span { margin-left: .26rem; }
   .archive { width: calc(100% - 1.1rem); max-height: 93svh; }

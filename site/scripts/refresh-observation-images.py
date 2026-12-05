@@ -8,6 +8,7 @@ DATA = Path(__file__).resolve().parents[1] / "assets" / "observation"
 EPIC = "https://epic.gsfc.nasa.gov"
 MARS = "https://mars.nasa.gov"
 SUN = "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_512_0304.jpg"
+ROVER = MARS+"/mmgis-maps/M20/Layers/json/M20_waypoints_current.json"
 
 
 def read_json(url):
@@ -26,6 +27,21 @@ def mars():
     query = MARS+"/rss/api/?feed=raw_images&category=mars2020&feedtype=json&num=12&page=0&order=sol+desc"
     latest = max(read_json(query)["images"], key=lambda row: row["date_taken_utc"])
     return latest["image_files"]["medium"], latest["date_taken_utc"], latest["sol"]
+
+
+def save_mars_waypoint():
+    data=read_json(ROVER)
+    site=max(data["features"],key=lambda feature: int(feature["properties"]["sol"]))
+    longitude,latitude,*_=site["geometry"]["coordinates"]
+    sol=int(site["properties"]["sol"])
+    if site["geometry"]["type"]!="Point" or not -180<=longitude<=360 or not -90<=latitude<=90 or sol<0:
+        raise ValueError("Unexpected rover waypoint")
+    target=DATA/"mars-waypoint.json"
+    previous=json.loads(target.read_text(encoding="utf-8")) if target.exists() else {}
+    if previous.get("sol",-1)>sol:
+        return
+    target.write_text(json.dumps({"longitude":longitude,"latitude":latitude,"sol":sol,"source":ROVER}),encoding="utf-8")
+    print(f"Perseverance waypoint: sol {sol}, {latitude:.6f} N, {longitude:.6f} E",flush=True)
 
 
 def save():
@@ -51,6 +67,10 @@ def save():
             print(f"{subject}: {error}", flush=True)
     if entries:
         index.write_text(json.dumps(entries, separators=(",", ":")), encoding="utf-8")
+    try:
+        save_mars_waypoint()
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print(f"Perseverance waypoint: {error}",flush=True)
 
 
 if __name__ == "__main__":

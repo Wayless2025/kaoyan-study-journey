@@ -54,7 +54,7 @@ function describe(id) {
     const entries=store.practices.filter((item)=>item.subject===place.subject && (!cutoff || (workDate(item) && workDate(item)<=cutoff)));
     const recent=entries.find((item)=>item.score!==null);
     const distance=graphics?.distanceToSun(id);
-    return `${entries.length} 篇学习记录${recent ? ` · 最近 ${score(recent)}` : ''}${Number.isFinite(distance) ? ` · 距日 ${distance.toFixed(3)} AU` : ''}`;
+    return `${entries.length} 篇学习记录${recent ? ` · 最近 ${score(recent)}` : ''}${Number.isFinite(distance) ? ` · 距日 ${distance.toFixed(3)}\u00a0AU` : ''}`;
   }
   if(id==='trail') return `${store.trail.length} 个打卡日 · ${store.checkinImageCount} 张图片`;
   if(id==='logs') return `${store.logs.length} 篇备考日记`;
@@ -342,7 +342,7 @@ $('scale-view').onclick=()=>{
 $('orbit-play').onclick=()=>setOrbitalPlayback(!orbitalPlaying);
 $('orbit-reset').onclick=()=>setOrbitalPlayback(false,true);
 document.addEventListener('keydown',(event)=>{
-  if(!archive || archive.dialog.open)return;
+  if(!archive || archive.dialog.open || $('live-observation').open)return;
   if(event.key==='Escape' && !['home','map'].includes(target)) {
     const record=byTarget.get(target);
     fly(record ? subjectOrbits.get(record.subject) : 'map');
@@ -372,7 +372,24 @@ function renderObserved() {
     };
     list.append(button);
   }
+  renderRover();
 }
+function renderRover() {
+  const site=graphics?.roverSite();
+  const button=$('mars-site');
+  const info=$('mars-site-info');
+  button.hidden=state!=='politics' || !site;
+  const active=Boolean(!button.hidden && site.active);
+  button.setAttribute('aria-pressed',String(active));
+  info.hidden=!active;
+  $('observed-spacing').hidden=active;
+  $('observed-spacing-note').hidden=active;
+  if(active) {
+    info.querySelector('span').textContent='公开驻点 · 火星日 '+site.sol;
+    info.querySelector('.mars-coordinates').textContent=site.latitude.toFixed(4)+'° N · '+site.longitude.toFixed(4)+'° E';
+  }
+}
+$('mars-site').onclick=()=>graphics?.focusRover();
 function updateObservedClock(clock) {
   $('observed-clock').hidden=!clock;
   if(!clock)return;
@@ -479,6 +496,7 @@ async function run() {
       onOrbitEnd(){setOrbitalPlayback(false);},
       onObserved:renderObserved,
       onObservedClock:updateObservedClock,
+      onRover:renderRover,
     });
   }
   if(!graphics) showFallback();
