@@ -198,6 +198,24 @@ const planetFragment = `
     return normalize(mat3(t, b, n) * mapN);
   }
 
+  vec3 mercuryReflectance(float incidence, float emission, float phase) {
+    // MESSENGER WAC E, D and C filters, from red through blue.
+    const vec3 albedo=vec3(.21870,.19738,.16969);
+    const vec3 asymmetry=vec3(.12916,.13648,.14741);
+    const vec3 backward=vec3(.07039,.08182,.10611);
+    vec3 b2=asymmetry*asymmetry;
+    vec3 forwards=pow(1.+b2+2.*asymmetry*phase,vec3(-1.5));
+    vec3 backwards=pow(1.+b2-2.*asymmetry*phase,vec3(-1.5));
+    vec3 particles=(1.-b2)*mix(forwards,backwards,backward);
+    float halfPhase=sqrt(max(0.,(1.-phase)/max(.0001,1.+phase)));
+    float opposition=3.086/(1.+halfPhase/.09);
+    vec3 attenuation=sqrt(1.-albedo);
+    vec3 incidentScatter=(1.+2.*incidence)/(1.+2.*incidence*attenuation);
+    vec3 emergentScatter=(1.+2.*emission)/(1.+2.*emission*attenuation);
+    return 3.9*albedo*incidence/max(.001,incidence+emission)
+      *((1.+opposition)*particles+incidentScatter*emergentScatter-1.);
+  }
+
   void main() {
     vec3 baseNormal = normalize(vNormal);
     vec3 surface = texture2D(day, tex).rgb * baseTone;
@@ -246,7 +264,9 @@ const planetFragment = `
       }
     }
     float eyeAngle = max(.0,dot(n,toEye));
-    float diffuse = .008 + shadow * mix(daylight,daylight/(.15+daylight+eyeAngle),.62*airless+.16*(1.-airless)*(1.-earth));
+    vec3 diffuse = vec3(mix(daylight,daylight/(.15+daylight+eyeAngle),.16*(1.-earth)));
+    if (airless > .5) diffuse = mercuryReflectance(daylight,eyeAngle,clamp(dot(toSun,toEye),-1.,1.));
+    diffuse=.008+shadow*diffuse;
     vec3 halfAngle = normalize(toSun+toEye);
     float microfacet = max(.0,dot(n,halfAngle));
     float roughness = .19 + (1.-smoothness)*.32;
