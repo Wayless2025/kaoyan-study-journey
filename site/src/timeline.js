@@ -1,5 +1,5 @@
 import { el, score } from './dom.js';
-import { workDate } from './records.js';
+import { workDate, workTitle } from './records.js';
 
 export class Timeline {
   constructor(store, onSeek, onRecord, onArchive) {
@@ -62,7 +62,7 @@ export class Timeline {
     this.output.textContent=`${this.date} · 已累积 ${dated} 篇作品 · 当天 ${activities.length} 条记录`;
     this.entries.replaceChildren();
     for (const activity of activities) {
-      const button=el('button',activity.record ? `${activity.record.title} · ${score(activity.record)}` : activity.text,'quiet');
+      const button=el('button',activity.record ? `${workTitle(activity.record)} · ${score(activity.record)}` : activity.text,'quiet');
       button.type='button';
       button.onclick=()=>activity.record ? this.onRecord(activity.record) : this.onArchive(activity.type, this.date);
       this.entries.append(button);

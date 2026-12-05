@@ -8,6 +8,8 @@
   <title>ODYSSEY · 11408</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
+  <link rel="preload" href="./archive.json" as="fetch" crossorigin>
+  <!-- space-module -->
   <script type="module" src="./app.js"></script>
 </head>
 <body data-scene="home">
@@ -77,6 +79,11 @@
     <div id="observation" class="observation" hidden>
       <button id="score-view" type="button" class="quiet" aria-pressed="false">成绩观测</button>
       <p id="score-key" class="score-key" hidden></p>
+    </div>
+    <div id="orbit-clock" class="orbit-clock" hidden>
+      <button type="button" id="orbit-play" class="quiet" aria-pressed="false">播放公转</button>
+      <button type="button" id="orbit-reset" class="quiet" hidden>回到基准日</button>
+      <p>1 秒模拟 7 天</p>
     </div>
 
     <footer class="telemetry">

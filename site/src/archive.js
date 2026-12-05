@@ -1,5 +1,5 @@
 import {el, link, score, daysBetween} from './dom.js';
-import { learningRecord, matches, subjectOrbits } from './records.js';
+import { learningRecord, matches, subjectOrbits, workTitle } from './records.js';
 
 const tabs=[['practice','练习原图'],['scores','成绩曲线'],['trail','打卡轨迹'],['logs','航行日志']];
 
@@ -22,13 +22,6 @@ function addRow(container,cells) {
   }
 }
 function milestoneDate(date) { return date.slice(5); }
-
-function archiveTitle(record) {
-  if (record.score==null) return record.title;
-  const suffix=[record.scoreExpression,record.max==null ? '' : score(record),`${record.score}分`].filter(Boolean);
-  const match=suffix.find((text)=>record.title.endsWith(text));
-  return match ? record.title.slice(0,-match.length).trim() || record.title : record.title;
-}
 
 function facts(record) {
   const evidence=el('dl','','record-facts');
@@ -118,13 +111,18 @@ export class Archive {
     this.show('work');
     this.chartObserver?.disconnect();
     this.subject=record.subject;
-    this.heading.textContent=archiveTitle(record);
+    this.heading.textContent=workTitle(record);
     document.getElementById('archive-type').textContent=`${record.subject} / ${record.kind}`;
     for(const button of this.nav.children) button.setAttribute('aria-pressed','false');
     const plate=el('section','','record-plate');
     const grade=el('p',record.score==null ? (learningRecord(record) ? '学习记录' : '成绩未记录') : score(record),'plate-score');
     plate.append(grade,facts(record),this.recordTools(record),this.gallery(record,true));
     if(record.notes) plate.append(el('p',record.notes,'entry-prose'));
+    if(record.originalTitle) {
+      const original=el('details');
+      original.append(el('summary','原标题'),el('p',record.originalTitle));
+      plate.append(original);
+    }
     this.content.replaceChildren(plate);
     const related=this.store.practices.filter((candidate)=>candidate.id!==record.id
       && candidate.subject===record.subject && candidate.orbitGroup===record.orbitGroup).slice(0,4);
@@ -132,7 +130,7 @@ export class Archive {
       const section=el('section');
       const list=el('div','','archive-tools');
       for (const next of related) {
-        const button=el('button',next.title,'quiet');
+        const button=el('button',workTitle(next),'quiet');
         button.type='button';button.onclick=()=>this.onRecord(next);
         list.append(button);
       }
@@ -255,7 +253,7 @@ export class Archive {
     const identity=el('span','','folio-identity');
     const description=[record.subject,record.orbitGroup,record.examDate ? `作答 ${record.examDate}` : record.date ? `发布 ${record.date}` : '',
       record.time==null ? '' : `${record.time} 分钟`];
-    identity.append(el('strong',archiveTitle(record),'record-title'),el('small',description.filter(Boolean).join(' · '),'metadata'));
+    identity.append(el('strong',workTitle(record),'record-title'),el('small',description.filter(Boolean).join(' · '),'metadata'));
     const grade=el('span',record.score==null ? (learningRecord(record) ? '学习记录' : '—') : score(record),'folio-score');
     summary.append(cover,identity,grade);
     const body=el('div','','folio-body');
@@ -269,7 +267,7 @@ export class Archive {
     if(subjectOrbits.has(record.subject)) {
       const locate=el('button','定位','folio-pin quiet');
       locate.type='button';
-      locate.setAttribute('aria-label',`定位 ${archiveTitle(record)} 的天体`);
+      locate.setAttribute('aria-label',`定位 ${workTitle(record)} 的天体`);
       locate.onclick=()=>{this.dialog.close();this.onLocate(record);};
       row.append(locate);
     }
@@ -324,7 +322,7 @@ export class Archive {
         canvas.setAttribute('aria-label',`${series.value}成绩走势，共 ${entries.length} 条，以发布日排序`);
         chart.append(canvas);
         const values=table(['发布日','试卷','成绩']);
-        for(const entry of entries)addRow(values.tBodies[0],[entry.date,link(entry.title,entry.folder),score(entry)]);
+        for(const entry of entries)addRow(values.tBodies[0],[entry.date,link(workTitle(entry),entry.folder),score(entry)]);
         stats.append(chart,values);
         this.chartObserver=new ResizeObserver(()=>drawChart(canvas,entries));this.chartObserver.observe(canvas);
       } else stats.append(el('p','该科目没有两条以上可比较的同类成绩。'));

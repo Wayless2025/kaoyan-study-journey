@@ -9,6 +9,13 @@ export const workDate = (record) => record.examDate || record.date || '';
 
 export const learningRecord = (record) => record.kind==='学习记录' || record.kind==='历程记录';
 
+export function workTitle(record) {
+  if (record.score==null) return record.title;
+  const scoreWithLimit=record.max==null ? '' : `${record.score}/${record.max}`;
+  const suffix=[record.scoreExpression,scoreWithLimit,`${record.score}分`].find((text)=>text&&record.title.endsWith(text));
+  return suffix ? record.title.slice(0,-suffix.length).trim() || record.title : record.title;
+}
+
 export function matches(record, filters) {
   const {subject, kind, series, year, date, minimum, term} = filters;
   return (!subject || subject === '全部' || record.subject === subject)

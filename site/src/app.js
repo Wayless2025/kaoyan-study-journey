@@ -1,6 +1,6 @@
 import { Archive } from './archive.js';
 import { el, beijingDay, daysBetween, score } from './dom.js';
-import { learningRecord, matches, subjectOrbits, workDate, workTarget } from './records.js';
+import { learningRecord, matches, subjectOrbits, workDate, workTarget, workTitle } from './records.js';
 import { Timeline } from './timeline.js';
 
 const $=(id)=>document.getElementById(id);
@@ -25,6 +25,14 @@ let drawerContext='';
 let recordCloseHash='';
 let scoresVisible=false;
 let exactScale=false;
+let pendingAction;
+let orbitalPlaying=false;
+let orbitalDate='';
+
+function whenReady(action) {
+  if(document.body.dataset.ready) action();
+  else pendingAction=action;
+}
 
 function describe(id) {
   const record=byTarget?.get(id);
@@ -47,7 +55,8 @@ function describe(id) {
 
 function showHover(id,point) {
   const tip=$('world-tip');
-  const name=places.get(id)?.name || byTarget?.get(id)?.title;
+  const record=byTarget?.get(id);
+  const name=places.get(id)?.name || (record && workTitle(record));
   tip.hidden=!name || !store;
   if(tip.hidden)return;
   const x=Math.max(8,Math.min(point.x+15,innerWidth-264));
@@ -80,8 +89,22 @@ function filterSpace() {
 }
 
 function updateMapCaption() {
-  const date=cutoff || store.examDate;
+  const date=orbitalDate || cutoff || store.examDate;
   $('map-scale').textContent=exactScale ? `${date} · 同一比例 · 光点辅助定位` : `${date} · JPL 星历 · 观测比例`;
+  $('orbit-clock').hidden=state!=='map' || !exactScale || timeline?.open || !graphics;
+}
+
+function setOrbitalPlayback(playing, reset=false) {
+  orbitalPlaying=playing;
+  if(reset) {
+    orbitalDate='';
+    $('orbit-reset').hidden=true;
+    graphics?.resetOrbit();
+  } else graphics?.playOrbit(playing);
+  $('orbit-play').textContent=playing ? '暂停公转' : '播放公转';
+  $('orbit-play').setAttribute('aria-pressed',String(playing));
+  if(playing) $('orbit-reset').hidden=false;
+  updateMapCaption();
 }
 
 function observationGroup(subject,series) {
@@ -148,7 +171,7 @@ function updateDestinations() {
     const filtered=entries.filter((record)=>matches(record,scope) && (!cutoff || (workDate(record) && workDate(record)<=cutoff)));
     results.replaceChildren();
     for (const record of filtered.slice(0,limit)) {
-      const button=el('button',record.title,'destination');
+      const button=el('button',workTitle(record),'destination');
       button.type='button';button.dataset.record=record.id;
       button.append(el('span',score(record),'metadata'));
       button.onclick=()=>fly(workTarget(record.id));
@@ -184,7 +207,7 @@ function applyState(id) {
   context.hidden=!record;
   if(record || place) {
     $('brief-tag').textContent=record ? `${record.subject} / ${record.orbitGroup}` : place.tag;
-    $('brief-title').textContent=record ? record.title : place.subject || (id==='exam' ? '初试' : place.tag);
+    $('brief-title').textContent=record ? workTitle(record) : place.subject || (id==='exam' ? '初试' : place.tag);
     $('brief-summary').textContent=describe(id);
     if(record) {
       const motion=graphics?.satellitePeriod(id);
@@ -208,6 +231,7 @@ function applyState(id) {
 
 function fly(id,{writeHistory=true,onArrival}={}) {
   if(!store || (id!=='home' && id!=='map' && !places.has(id) && !byTarget.has(id)))return;
+  if(id!=='map' && (orbitalPlaying||orbitalDate)) setOrbitalPlayback(false,true);
   const record=byTarget.get(id);
   if (record && cutoff && (!workDate(record) || workDate(record)>cutoff)) timeline.close();
   if (record && !matches(record,scopes.get(record.subject) || {})) scopes.delete(record.subject);
@@ -226,13 +250,15 @@ function fly(id,{writeHistory=true,onArrival}={}) {
     $('chart-copy').hidden=true;
     $('brief').hidden=true;
     $('destinations').hidden=true;
+    $('orbit-clock').hidden=true;
     $('destinations').open=false;
     $('reset-view').hidden=true;
     $('scale-view').hidden=true;
     $('skip-flight').hidden=false;
     $('world-tip').hidden=true;
     $('observation').hidden=true;
-    status.textContent=id==='home'?'返回起航点':id==='map'?'进入星图':`飞往 ${record?.title || places.get(id)?.name}`;
+    status.textContent=id==='home'?'返回起航点':id==='map'?'进入星图':`飞往 ${record ? workTitle(record) : places.get(id)?.name}`;
+    $('announce').textContent=status.textContent;
   }
   graphics.flyTo(id,arrived);
 }
@@ -271,18 +297,27 @@ for(const [id,place] of places){
 
 document.addEventListener('click',(event)=>{
   const flight=event.target.closest('[data-flight]');
-  if(flight)fly(flight.dataset.flight);
+  if(flight)whenReady(()=>fly(flight.dataset.flight));
   const records=event.target.closest('[data-records]');
-  if(records)archive?.open(records.dataset.records,'全部');
+  if(records)whenReady(()=>archive.open(records.dataset.records,'全部'));
+});
+$('history-toggle').onclick=()=>whenReady(()=>{
+  if(timeline.open) {timeline.close();return;}
+  setOrbitalPlayback(false,true);
+  timeline.show();
+  if(target==='home') fly('map');
 });
 $('skip-flight').onclick=()=>graphics?.skip();
 $('reset-view').onclick=()=>graphics?.reset();
 $('scale-view').onclick=()=>{
   exactScale=!exactScale;
   $('scale-view').setAttribute('aria-pressed',String(exactScale));
+  if(!exactScale) setOrbitalPlayback(false,true);
   updateMapCaption();
   graphics?.trueScale(exactScale);
 };
+$('orbit-play').onclick=()=>setOrbitalPlayback(!orbitalPlaying);
+$('orbit-reset').onclick=()=>setOrbitalPlayback(false,true);
 document.addEventListener('keydown',(event)=>{
   if(!archive || archive.dialog.open)return;
   if(event.key==='Escape' && !['home','map'].includes(target)) {
@@ -349,11 +384,6 @@ async function run() {
     if(subjectOrbits.has(record.subject)) fly(workTarget(record.id));
     else showRecord(record,true);
   },(kind,date)=>archive.open(kind,'全部',{date}));
-  $('history-toggle').onclick=()=>{
-    if(timeline.open) {timeline.close();return;}
-    timeline.show();
-    if(target==='home') fly('map');
-  };
   const days=daysBetween(beijingDay(),store.examDate);
   $('days').textContent=Math.max(0,days);
   $('exam-date').dateTime=store.examDate;
@@ -368,6 +398,8 @@ async function run() {
       onReady(){document.body.dataset.engine='ready';},
       onQuality(setting,tier){$('quality-value').textContent=setting==='auto'?['自动 · 省电','自动 · 均衡','自动'][tier]:setting==='low'?'省电':'高';},
       onLost:showFallback,
+      onSkyDate(date){orbitalDate=date;updateMapCaption();},
+      onOrbitEnd(){setOrbitalPlayback(false);},
     });
   }
   if(!graphics) showFallback();
@@ -375,6 +407,8 @@ async function run() {
   addEventListener('popstate',followLocation);
   document.body.dataset.ready='true';
   window.odysseyDiagnostics=(options)=>graphics?.stats(options) ?? {fallback:true};
+  pendingAction?.();
+  pendingAction=null;
 }
 
 window.addEventListener('pagehide',(event)=>{

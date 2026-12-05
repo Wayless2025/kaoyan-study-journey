@@ -1,5 +1,5 @@
-import { cp, rm, mkdir, writeFile, copyFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { cp, rm, mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { buildData } from './data.mjs';
@@ -33,7 +33,6 @@ for (const record of data.practices) for (const image of record.images) {
   image.src=copies.get(file);
 }
 await Promise.all([
-  cp(join(root, 'index.html'), join(output, 'index.html')),
   cp(join(root, 'style.css'), join(output, 'style.css')),
   cp(join(root, 'assets'), join(output, 'assets'), { recursive: true }),
   cp(join(root, 'node_modules', 'three', 'LICENSE'), join(output, 'THREE-LICENSE.txt')),
@@ -41,7 +40,7 @@ await Promise.all([
   writeFile(join(output, 'archive.json'), JSON.stringify(data)),
   writeFile(join(output, '.nojekyll'), ''),
 ]);
-await build({
+const {metafile}=await build({
   absWorkingDir: root,
   entryPoints: ['src/app.js'],
   outdir: output,
@@ -52,5 +51,11 @@ await build({
   target: ['chrome107', 'safari16', 'firefox104'],
   chunkNames: 'chunks/[name]-[hash]',
   legalComments: 'none',
+  metafile: true,
 });
+const engineEntry=Object.entries(metafile.outputs).find(([,chunk])=>chunk.entryPoint==='src/space/scene.js');
+if(!engineEntry) throw new Error('三维场景构建分块缺失');
+const enginePath=relative(output,resolve(root,engineEntry[0])).split(sep).join('/');
+const html=await readFile(join(root,'index.html'),'utf8');
+await writeFile(join(output,'index.html'),html.replace('<!-- space-module -->',`<link rel="modulepreload" href="./${enginePath}">`));
 console.log(`ODYSSEY · ${data.practices.length} 篇作品 / ${data.images} 张图 / ${data.trail.length} 个打卡日 / ${data.logs.length} 篇日记 / 同源图片 ${copies.size} 张`);

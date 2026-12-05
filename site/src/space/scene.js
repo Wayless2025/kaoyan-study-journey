@@ -3,7 +3,7 @@ import { byPlanet, catalog, createTextureCache, createWorlds, ephemerisAt, orbit
 import { Flight, pose } from './flight.js';
 import { Quality } from './quality.js';
 import { createSatellites } from './satellites.js';
-import { chartUnitsPerAU, obliquity, orbitDay, physicalBodies } from './ephemeris.js';
+import { chartUnitsPerAU, obliquity, orbitCalendarDate, orbitDay, physicalBodies } from './ephemeris.js';
 
 export { catalog };
 
@@ -36,7 +36,7 @@ function circularCamera(target, yaw, pitch, distance, horizontal=0, vertical=0) 
     target.x,target.y,target.z,horizontal,vertical);
 }
 
-export function startSpace({canvas, labels, checkins, records, epoch, onSelect, onHover, onReady, onQuality, onLost}) {
+export function startSpace({canvas, labels, checkins, records, epoch, onSelect, onHover, onReady, onQuality, onLost, onSkyDate, onOrbitEnd}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias:false, powerPreference:'high-performance', alpha:false });
@@ -83,6 +83,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   const epochDay=orbitDay(epoch);
   let day=epochDay, dateOffset=0;
   let scaleBlend=0, trueScale=false;
+  let orbitalDays=0, orbitalPlaying=false, reportedDate='';
   let yaw=-.23, pitch=.66, distance=1;
   const overview = {yaw,pitch,distance};
   const subjectViews = new Map();
@@ -133,6 +134,15 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
   let precompile;
   let skyExposure=.38;
+
+  function updateGuides(epoch) {
+    if(Math.abs(guideEpoch-epoch)<.1) return;
+    guideEpoch=epoch;
+    for (const [id,guide] of guides) {
+      guide.geometry.setFromPoints(orbitalPath(id,epoch));
+      guide.geometry.computeBoundingSphere();
+    }
+  }
 
   function overviewPose() {
     box.makeEmpty();
@@ -258,8 +268,20 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     const dt=Math.min(.2,milliseconds/1000);
     if (!motion.matches) time+=dt;
     quality.record(milliseconds,!motion.matches);
-    const preferredDay=epochDay+dateOffset+time*.0025;
+    if(orbitalPlaying) {
+      orbitalDays=Math.min(365,orbitalDays+dt*7);
+      if(orbitalDays===365) {orbitalPlaying=false;onOrbitEnd();}
+    }
+    const preferredDay=epochDay+dateOffset+orbitalDays+time*.0025;
     day=motion.matches ? preferredDay : THREE.MathUtils.lerp(day,preferredDay,1-Math.exp(-dt*6));
+    if(orbitalDays>0 || reportedDate) {
+      const date=orbitalDays>0 ? orbitCalendarDate(day) : '';
+      if(date!==reportedDate) {
+        reportedDate=date;
+        updateGuides(date ? day : epochDay+dateOffset);
+        onSkyDate(date);
+      }
+    }
     const targetScale=trueScale&&active==='map' ? 1 : 0;
     scaleBlend=motion.matches ? targetScale : THREE.MathUtils.lerp(scaleBlend,targetScale,1-Math.exp(-dt*7));
     if(Math.abs(scaleBlend-targetScale)<.002) scaleBlend=targetScale;
@@ -298,7 +320,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     for(const {entry,group} of planets.bodies.values())group.visible=(entry.id==='english'||inSpace)&&(!entry.marker||scaleBlend<.7);
     renderer.render(world,camera);
     layoutLabels();
-    if (!motion.matches || controller.flying || drag) schedule();
+    if (!motion.matches || controller.flying || drag || orbitalPlaying) schedule();
   }
 
   function schedule() {
@@ -451,18 +473,13 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     flyTo,
     filter(cutoff, group, ids) {
       dateOffset=cutoff ? orbitDay(cutoff)-epochDay : 0;
-      const guideDate=epochDay+dateOffset;
-      if(guideEpoch!==guideDate) {
-        guideEpoch=guideDate;
-        for(const [id,guide] of guides) {
-          guide.geometry.setFromPoints(orbitalPath(id,guideEpoch));
-          guide.geometry.computeBoundingSphere();
-        }
-      }
+      updateGuides(epochDay+dateOffset);
       satellites.filter(cutoff,group,ids); trail.show(cutoff); schedule();
     },
     scoreGroup(group){satellites.scoreGroup(group);schedule();},
     trueScale(value){trueScale=value;schedule();},
+    playOrbit(value){if(value&&orbitalDays===365)orbitalDays=0;orbitalPlaying=value;schedule();},
+    resetOrbit(){orbitalPlaying=false;orbitalDays=0;schedule();},
     distanceToSun(id){
       if(!physicalBodies[id]) return undefined;
       const {x,y,z}=ephemerisAt(id,day);

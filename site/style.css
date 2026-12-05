@@ -99,6 +99,9 @@ body[data-scene="record"] .brief h2 { font-size: clamp(1.55rem,4vw,3.5rem); lett
 .world-tip strong { font-weight: 560; }
 .world-tip::before { content: ''; position: absolute; width: 1.1rem; height: 1px; left: -1.08rem; top: -1px; transform-origin: right; transform: rotate(34deg); background: #a9bee0b0; }
 .observation { position: absolute; z-index: 2; right: 5vw; top: 5.8rem; text-align: right; }
+.orbit-clock { position: absolute; z-index: 2; right: 5vw; top: 5.8rem; text-align: right; }
+.orbit-clock button + button { margin-left: .65rem; }
+.orbit-clock p { color: #bdc5d2; font-size: .75rem; margin: 0; }
 .observation [aria-pressed="true"] {color: #efc284;}
 .score-key { font-size: .77rem; color: #ccd3df; margin: .25rem 0; max-width: min(24rem,84vw); text-shadow: 0 1px 5px #03060b; }
 .destinations { position: absolute; right: 5vw; bottom: 6.15rem; z-index: 2; text-align: right; }
@@ -126,13 +129,13 @@ body[data-scene="record"] .brief h2 { font-size: clamp(1.55rem,4vw,3.5rem); lett
 .transition-actions button + button { margin-left: .9rem; }
 .transition-actions button[aria-pressed="true"] {color:#efc284;}
 body[data-scene="map"] .transition-actions { right: 5vw; bottom: 9rem; }
-.telemetry { position: absolute; z-index: 2; inset: auto 5vw 0; min-height: 5rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.telemetry { position: absolute; z-index: 2; inset: auto 5vw 0; min-height: 5rem; display: flex; align-items: center; justify-content: space-between; gap: .75rem; pointer-events: none; }
 .countdown { display: flex; align-items: center; gap: .72rem; flex-shrink: 0; }
 .countdown strong { font: 560 clamp(1.7rem,4vw,3.2rem)/1 var(--display); color: #f0c39b; }
 .countdown time, .countdown span { display: block; font-size: .875rem; line-height: 1.4; }
 .countdown time, #view-status { color: var(--dim); }
 #view-status { font-size: .875rem; text-align: center; }
-#quality { flex-shrink: 0; }
+#quality { flex-shrink: 0; pointer-events: auto; }
 #quality span { margin-left: .6rem; color: var(--dim); }
 .fallback { position: absolute; top: 6rem; left: 7vw; width: min(26rem,85vw); background: #1a2335; padding: .7rem 1rem; z-index: 2; }
 
@@ -219,10 +222,11 @@ body:has(.archive[open][data-view="work"]) .brief { visibility: hidden; }
   .destinations { right: 1.12rem; bottom: 5rem; }
   .timeline { top: 4.4rem; right: 1rem; }
   .observation {top: 4.2rem;right: 1.15rem;}
+  .orbit-clock {top: 4.2rem;right: 1.15rem;}
   .transition-actions { right: 1.12rem; bottom: 5.65rem; }
   body[data-scene="map"] .transition-actions { right: 1.1rem; bottom: 7.85rem; }
   .telemetry { min-height: 4.7rem; inset: auto 1.15rem 0; }
-  #view-status { font-size: .8rem; }
+  #view-status { font-size: .8rem; line-height: 1.25; text-wrap: balance; }
   #quality { padding-inline: .4rem; }
   #quality span { margin-left: .26rem; }
   .archive { width: calc(100% - 1.1rem); max-height: 93svh; }
@@ -236,5 +240,5 @@ body:has(.archive[open][data-view="work"]) .brief { visibility: hidden; }
   .archive td, .archive th { padding-inline: .23rem; }
 }
 @media (max-height: 520px) { .hero { bottom: 4.5rem; } .brief { bottom: 4.5rem; } .brief h2 { font-size: 2.1rem; } .timeline { top: 3.9rem; } }
-@media (max-width: 359px) { #view-status { max-width: 6.4rem; } .navigation nav { gap: .45rem; } }
+@media (max-width: 359px) { #view-status { display: none; } .navigation nav { gap: .45rem; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
