@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { orbitFor, subjectOrbits, workDate, workTarget } from '../records.js';
-import { astronomicalUnitKm, eclipseLight, moonPosition } from './ephemeris.js';
+import { eclipseLight, moonPosition } from './ephemeris.js';
 
 const palette = [0xabb0b5,0xc4d0db,0x83817b,0xc1b5a1];
 const spinAxis = new THREE.Vector3(0,1,0);
@@ -136,6 +136,10 @@ export function createSatellites(world, planets, records, textures, redraw) {
   const closeTint=closeMaterials.map(({color})=>color.clone());
   let observing=null;
 
+  function move(body, time, frame) {
+    moonPosition(body.orbit,time,body.position).applyQuaternion(frame).add(body.parent.position);
+  }
+
   function daylight(body, starRadius) {
     const {parent,position}=body;
     planetDirection.copy(parent.position).sub(position);
@@ -144,32 +148,34 @@ export function createSatellites(world, planets, records, textures, redraw) {
     return eclipseLight(angular,size,starRadius);
   }
 
-  function draw(time, active, show) {
+  function draw(time, active, show, economy=false) {
     const selected=bodies.get(active);
     observing=selected;
-    if(show && (selected || clusters.has(active))) loadClusters();
+    if(show && !economy && (selected || clusters.has(active))) loadClusters();
     visibleCount=0;
     focus.visible=Boolean(selected) && show;
-    for (const [id,{entries,meshes,dots,lanes,starRadius,frame}] of clusters) {
+    for (const [id,{entries,meshes,dots,lanes,frame}] of clusters) {
+      const parent=planets.get(id);
       const close=id===active || selected?.parent.entry.id===id;
-      const distant=active==='map' || !close;
-      frame.setFromUnitVectors(spinAxis,planets.get(id).pole);
-      if(!distant) solarDirection.copy(origin).sub(planets.get(id).position).normalize();
+      const pointsOnly=!close || economy;
+      frame.setFromUnitVectors(spinAxis,parent.pole);
+      const starRadius=parent.globe.material.uniforms.solarDisc.value;
+      if(close) solarDirection.copy(origin).sub(parent.position).normalize();
       let pointCount=0;
       for (const {display,matching,shape} of meshes) {
         let count=0;
         for (const body of matching) {
-          const {orbit,parent}=body;
-          moonPosition(orbit,time,body.position).applyQuaternion(frame).add(parent.position);
           body.visible=show && (!date || (body.date && body.date<=date)) && (body===selected || !close ||
             ((!group || body.record.orbitGroup===group) && (!eligible || eligible.has(body.record.id))));
+          if (body.visible || body===selected) move(body,time,frame);
           if (!body.visible) continue;
+          const {orbit}=body;
           visibleCount++;
           const rated=comparable && comparable===body.record.group && body.record.max && body.record.score!=null;
           if(rated) tint.copy(lowerScore).lerp(upperScore,THREE.MathUtils.clamp(body.record.score/body.record.max,0,1));
-          const rotation=time/orbit.periodDays*Math.PI*2+orbit.phase;
-          const lightFraction=distant ? 1 : daylight(body,starRadius);
+          const lightFraction=close ? daylight(body,starRadius) : 1;
           if (body===selected) {
+            const rotation=time/orbit.periodDays*Math.PI*2+orbit.phase;
             loadClose(shape);
             focus.geometry=near[shape];
             focus.material=closeMaterials[shape];
@@ -179,12 +185,14 @@ export function createSatellites(world, planets, records, textures, redraw) {
             focus.scale.setScalar(orbit.size);
             continue;
           }
-          if (distant) {
+          if (pointsOnly) {
             dots.geometry.attributes.position.setXYZ(pointCount,body.position.x,body.position.y,body.position.z);
             if(!rated) tint.copy(pointColors[shape]);
+            tint.multiplyScalar(.24+.76*lightFraction);
             dots.geometry.attributes.color.setXYZ(pointCount++,tint.r,tint.g,tint.b);
             continue;
           }
+          const rotation=time/orbit.periodDays*Math.PI*2+orbit.phase;
           dummy.position.copy(body.position);
           dummy.quaternion.copy(frame).multiply(body.orientation).multiply(phaseRotation.setFromAxisAngle(spinAxis,rotation));
           dummy.scale.setScalar(orbit.size * (close ? 1 : 1.24));
@@ -198,6 +206,7 @@ export function createSatellites(world, planets, records, textures, redraw) {
         if (count) {display.instanceMatrix.needsUpdate=true;display.instanceColor.needsUpdate=true;}
       }
       dots.visible=pointCount>0;
+      dots.material.size=close ? 2 : 1.5;
       dots.geometry.setDrawRange(0,pointCount);
       if(pointCount) {
         dots.geometry.attributes.position.needsUpdate=true;
@@ -206,7 +215,7 @@ export function createSatellites(world, planets, records, textures, redraw) {
       for (const [name,line] of lanes) {
         line.visible=id===active && show && entries.some((body)=>body.date && (!date || body.date<=date) && body.record.orbitGroup===name);
         if(!line.visible) continue;
-        line.position.copy(planets.get(id).position);
+        line.position.copy(parent.position);
         line.quaternion.copy(frame);
         line.material.opacity=group===name ? .44 : group ? .035 : .095;
       }
@@ -229,10 +238,9 @@ export function createSatellites(world, planets, records, textures, redraw) {
     if(!body?.entry.subject) return;
     const uniforms=body.globe.material.uniforms;
     uniforms.casterCount.value=0;
-    const cluster=clusters.get(body.entry.id);
-    const angularRadius=cluster.starRadius;
-    uniforms.solarDisc.value=angularRadius;
     if(!active) return;
+    const cluster=clusters.get(body.entry.id);
+    const angularRadius=uniforms.solarDisc.value;
     solarDirection.copy(origin).sub(body.position).normalize();
     for(const moon of cluster.entries) {
       if(!moon.visible) continue;
@@ -249,10 +257,11 @@ export function createSatellites(world, planets, records, textures, redraw) {
 
   draw(0,'home',false);
   return {bodies, draw, pick, illuminate,
-    starDistances(distances) {
-      for(const [id,cluster] of clusters) {
-        cluster.starRadius=Math.asin(695700/(distances.get(id)*astronomicalUnitKm));
-      }
+    locate(id,time) {
+      const body=bodies.get(id);
+      if(!body)return;
+      const frame=clusters.get(body.parent.entry.id).frame.setFromUnitVectors(spinAxis,body.parent.pole);
+      move(body,time,frame);
     },
     lightNear() {
       relayLight.intensity=focus.visible ? .54 : 0;

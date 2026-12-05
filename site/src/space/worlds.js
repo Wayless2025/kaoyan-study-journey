@@ -15,12 +15,6 @@ export const catalog = [
 export const byPlanet = new Map(catalog.map((item) => [item.id, item]));
 const sunPosition = new THREE.Vector3(...byPlanet.get('exam').position);
 
-function displayOrbit(id, days, target, trueScale) {
-  const precise=ephemerisAt(id,days);
-  const scale=THREE.MathUtils.lerp(physicalBodies[id].displayAxis/precise.semiMajorAU,chartUnitsPerAU,trueScale);
-  return target.set(precise.x*scale,precise.y*scale,precise.z*scale);
-}
-
 export function ephemerisAt(id, days) {
   return sampledOrbit(referenceVectors,id,days) ?? heliocentric(id,days);
 }
@@ -623,7 +617,12 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
         if(body.station) body.station.rotation.set(.38,time*.047+.96,.24);
         const physical=physicalBodies[entry.id];
         if (physical) {
-          displayOrbit(entry.id,days,position,trueScale);
+          const precise=ephemerisAt(entry.id,days);
+          body.ephemeris=precise;
+          body.distanceAU=Math.hypot(precise.x,precise.y,precise.z);
+          const scale=THREE.MathUtils.lerp(physical.displayAxis/precise.semiMajorAU,chartUnitsPerAU,trueScale);
+          position.set(precise.x*scale,precise.y*scale,precise.z*scale);
+          globe.material.uniforms.solarDisc.value=Math.asin(695700/(body.distanceAU*astronomicalUnitKm));
           align(body,days,elapsedDays*.46);
         }
         if(physical || entry.sun) {

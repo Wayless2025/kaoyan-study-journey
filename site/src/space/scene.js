@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { byPlanet, catalog, createTextureCache, createWorlds, ephemerisAt, orbitalPath } from './worlds.js';
+import { byPlanet, catalog, createTextureCache, createWorlds, orbitalPath } from './worlds.js';
 import { Flight, pose } from './flight.js';
 import { Quality } from './quality.js';
 import { createSatellites } from './satellites.js';
@@ -110,12 +110,10 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   const planets = createWorlds(world,assets,schedule);
   planets.update(day,0,0);
   const satellites = createSatellites(world,planets.bodies,records,assets,schedule);
-  const physicalDistances=new Map();
   const guides=new Map();
   let guideEpoch=epochDay;
   for (const {entry} of planets.bodies.values()) {
     if (!entry.subject) continue;
-    physicalDistances.set(entry.id,1);
     const points=orbitalPath(entry.id,guideEpoch);
     const curve=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),
       new THREE.LineBasicMaterial({color:0x8aa0bb,transparent:true,opacity:.12}));
@@ -289,14 +287,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     if(Math.abs(scaleBlend-targetScale)<.002) scaleBlend=targetScale;
     planets.update(day,day-epochDay,time,scaleBlend);
     const inSpace=active!=='home' || controller.flying;
-    for(const id of physicalDistances.keys()) {
-      const {x,y,z}=ephemerisAt(id,day);
-      physicalDistances.set(id,Math.hypot(x,y,z));
-    }
-    satellites.starDistances(physicalDistances);
-    satellites.draw(day-epochDay, active, inSpace&&scaleBlend<.26);
+    satellites.draw(day-epochDay,active,inSpace&&scaleBlend<.26,quality.tier===0);
     const currentParent=satellites.bodies.get(active)?.parent.entry.id ?? active;
-    for(const id of physicalDistances.keys()) satellites.illuminate(id===currentParent,planets.bodies.get(id));
+    for(const id of guides.keys()) satellites.illuminate(id===currentParent,planets.bodies.get(id));
     controller.update(dt,desired(active),!motion.matches,avoid);
     if (Math.abs(offsetX-controller.offsetX)>.00012 || Math.abs(offsetY-controller.offsetY)>.00012) {
       offsetX=controller.offsetX; offsetY=controller.offsetY;
@@ -311,7 +304,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     for (const [id,guide] of guides) {
       guide.visible=active==='map'&&!controller.flying;
       guide.material.opacity=highlighted===id ? .37 : .09;
-      const semiMajor=ephemerisAt(id,day).semiMajorAU;
+      const semiMajor=planets.bodies.get(id).ephemeris.semiMajorAU;
       guide.scale.setScalar(THREE.MathUtils.lerp(1,semiMajor*chartUnitsPerAU/physicalBodies[id].displayAxis,scaleBlend));
     }
     astrometry.visible=inSpace&&scaleBlend>.12;
@@ -482,6 +475,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
       arrived=id;
       callback();
     };
+    satellites.locate(id,day-epochDay);
     controller.start(()=>desired(id),resolve,motion.matches,clearance);
     layoutLabels();
     schedule();
@@ -498,11 +492,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     trueScale(value){trueScale=value;schedule();},
     playOrbit(value){if(value&&orbitalDays===365)orbitalDays=0;orbitalPlaying=value;schedule();},
     resetOrbit(){orbitalPlaying=false;orbitalDays=0;schedule();},
-    distanceToSun(id){
-      if(!physicalBodies[id]) return undefined;
-      const {x,y,z}=ephemerisAt(id,day);
-      return Math.hypot(x,y,z);
-    },
+    distanceToSun(id){return planets.bodies.get(id)?.distanceAU;},
     satellitePeriod(id){return satellites.bodies.get(id)?.orbit.periodDays;},
     skip(){controller.skip();schedule();},
     reset(){Object.assign(overview,{yaw:-.23,pitch:.66,distance:1});({yaw,pitch,distance}=overview);schedule();},
@@ -521,10 +511,10 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
         });
       }
       if(options.physics) {
-        report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,ephemerisAt(id,day)]));
+        report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).ephemeris]));
         report.renderedBodies=Object.fromEntries(markerBodies.map(({entry,position,group})=>[entry.id,
           {position:position.toArray(),radius:entry.radius*group.scale.x}]));
-        report.shadowCasters=Object.fromEntries([...physicalDistances.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.casterCount.value]));
+        report.shadowCasters=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.casterCount.value]));
       }
       return report;
     },
