@@ -91,6 +91,9 @@ export function createTextureCache(renderer) {
           texture.wrapS = THREE.RepeatWrapping;
           texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
           return texture;
+        }).catch((error)=>{
+          if(textures.get(name)===promise) textures.delete(name);
+          throw error;
         });
         textures.set(name, promise);
       }
@@ -465,6 +468,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
   const halo = glowTexture();
   const pending = new Map();
   const align=orientationFrame();
+  let earthLayers;
 
   for (const entry of catalog) {
     const group = new THREE.Group();
@@ -550,17 +554,25 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     if (pending.has(key)) return pending.get(key);
     const loading = (async () => {
       const { uniforms } = body.globe.material;
-      const day = await textures.get(high ? (map==='earth' ? 'earth-high' : map) : map+'-low');
+      const dayside=textures.get(high ? (map==='earth' ? 'earth-high' : map) : map+'-low');
+      if(map==='earth' && !earthLayers) {
+        const layers=[['earth-normal','normalMap',false],['earth-water','water',false],['earth-night','night',true],['cloud','cloud',false]];
+        earthLayers=Promise.allSettled(layers.map(async ([asset,uniform,isColor])=>{
+          uniforms[uniform].value=await textures.get(asset,isColor);
+          if(uniform==='cloud') body.clouds.material.uniforms.cloud.value=uniforms.cloud.value;
+          requestFrame();
+        }));
+      }
+      const requestedEarthLayers=earthLayers;
+      const day = await dayside;
       if ((body.level || 0) <= level) {
         uniforms.day.value = day;
         body.level = level;
       }
       requestFrame();
       if (map === 'earth') {
-        await Promise.all([['earth-normal','normalMap',false],['earth-water','water',false],['earth-night','night',true],['cloud','cloud',false]].map(
-          async ([asset,key,isColor]) => { uniforms[key].value = await textures.get(asset,isColor); requestFrame(); },
-        ));
-        body.clouds.material.uniforms.cloud.value = uniforms.cloud.value;
+        const layers=await requestedEarthLayers;
+        if(earthLayers===requestedEarthLayers && layers.some(({status})=>status==='rejected')) earthLayers=undefined;
       } else if (body.rings) uniforms.rings.value = await textures.get('ring');
       else if (map==='mars'&&high) {
         uniforms.normalMap.value=await textures.get('mars-mola-normal',false);
