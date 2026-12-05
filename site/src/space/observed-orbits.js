@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { astronomicalUnitKm, chartUnitsPerAU, obliquity, physicalBodies, rotationAngles } from './ephemeris.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { astronomicalUnitKm, chartUnitsPerAU, eclipseLight, obliquity, physicalBodies, rotationAngles } from './ephemeris.js';
 import { alignSphere } from './frames.js';
+import { createTitanHaze } from './titan-haze.js';
 
 export const observedCatalog=[
   {id:'moon', parent:'english', name:'月球', radius:1737.4, texture:'moon-lroc', period:27.32*24},
@@ -69,17 +71,58 @@ function spacecraft(id) {
         }
       }
     }
+  } else if(id==='bepi') {
+    const blanket=new THREE.MeshStandardMaterial({color:'#dfdace',roughness:.86,metalness:.18,side:THREE.DoubleSide});
+    box(blanket,.58,.40,.49,0,0,0);
+    box(foil,.49,.045,.43,0,-.20,0);
+    box(metal,.12,.06,.34,.12,.15,.25);
+    const sunshield=new THREE.Mesh(new THREE.CylinderGeometry(.28,.232,.33,20,1,true),blanket);
+    sunshield.position.y=.33;
+    group.add(sunshield);
+    const mio=new THREE.Mesh(new THREE.CylinderGeometry(.225,.225,.17,8),panels);
+    mio.position.y=.386;
+    group.add(mio);
+    const silverDeck=new THREE.Mesh(new THREE.CylinderGeometry(.224,.224,.025,8),metal);
+    silverDeck.position.y=.476;
+    group.add(silverDeck);
+    box(metal,.31,.034,.038,.40,0,0);
+    for(const x of [.77,1.31,1.85]) {
+      box(metal,.53,.017,.32,x,0,0);
+      for(const lane of [-.116,-.038,.038,.116])box(panels,.512,.018,.067,x,.012,lane);
+      for(const brace of [-.17,0,.17])box(foil,.007,.020,.31,x+brace,.012,0);
+    }
+    box(metal,.61,.018,.018,-.56,-.06,-.20);
+    box(foil,.064,.033,.038,-.86,-.06,-.20);
+    const dish=new THREE.Mesh(new THREE.SphereGeometry(.16,24,12,0,Math.PI*2,0,Math.PI*.46),metal);
+    dish.scale.y=.27;
+    dish.rotation.z=.56;
+    dish.position.set(-.34,-.016,.18);
+    group.add(dish);
   } else {
     box(foil,.53,.42,.52,0,0,0);
-    for(const side of (id==='bepi' ? [1] : [-1,1])) {
+    for(const side of [-1,1]) {
       box(metal,.23,.04,.04,side*.32,0,0);
       box(panels,.64,.022,.26,side*.75,0,0);
       for(const line of [-1,0,1])box(metal,.007,.026,.26,side*.75+line*.16,0,0);
     }
-    const dish=new THREE.Mesh(new THREE.SphereGeometry(id==='mro' ? .27 : .16,20,10,0,Math.PI*2,0,Math.PI*.48),metal);
+    const dish=new THREE.Mesh(new THREE.SphereGeometry(.27,20,10,0,Math.PI*2,0,Math.PI*.48),metal);
     dish.scale.y=.27;
     dish.position.set(0,.33,0);
     group.add(dish);
+  }
+  const byMaterial=new Map();
+  for(const mesh of group.children) {
+    mesh.updateMatrix();
+    mesh.geometry.applyMatrix4(mesh.matrix);
+    const batch=byMaterial.get(mesh.material) ?? [];
+    batch.push(mesh.geometry);
+    byMaterial.set(mesh.material,batch);
+  }
+  group.clear();
+  for(const [material,batch] of byMaterial) {
+    const geometry=batch.length>1 ? mergeGeometries(batch) : batch[0];
+    if(batch.length>1)for(const original of batch)original.dispose();
+    group.add(new THREE.Mesh(geometry,material));
   }
   return group;
 }
@@ -89,6 +132,7 @@ export function createObservedOrbits(world, planets, assets, redraw) {
   const sphere=new THREE.SphereGeometry(1,48,30);
   const vector=new THREE.Vector3(), previous=new THREE.Vector3();
   const solarDirection=new THREE.Vector3();
+  const sunRay=new THREE.Vector3(), penumbraNormal=new THREE.Vector3();
   const subjects=[...planets.values()].filter(({entry})=>entry.subject);
   let trajectories, request;
   let disposed=false;
@@ -105,6 +149,8 @@ export function createObservedOrbits(world, planets, assets, redraw) {
       new THREE.Mesh(sphere,new THREE.MeshLambertMaterial({color}));
     const group=new THREE.Group();
     group.add(mesh);
+    const haze=info.id==='titan' ? createTitanHaze(sphere,group.position) : null;
+    if(haze)group.add(haze);
     if(info.shape)mesh.scale.set(...info.shape);
     group.visible=false;
     world.add(group);
@@ -114,7 +160,7 @@ export function createObservedOrbits(world, planets, assets, redraw) {
     guide.visible=false;
     guide.frustumCulled=false;
     world.add(guide);
-    entries.set(info.id,{info,group,guide,mesh,trailStep:null,distance:0});
+    entries.set(info.id,{info,group,guide,mesh,haze,palette:materialColors(mesh),trailStep:null,distance:0});
   }
 
   const detailed=new Set(['iss','mro','phobos','deimos','mimas']);
@@ -140,6 +186,8 @@ export function createObservedOrbits(world, planets, assets, redraw) {
         item.mesh.visible=false;
         item.group.add(centered);
         item.model=centered;
+        item.palette.push(...materialColors(centered));
+        item.appliedLight=undefined;
         redraw();
       }).catch(()=>{});
   }
@@ -166,9 +214,34 @@ export function createObservedOrbits(world, planets, assets, redraw) {
     return kilometers.setLength(body.entry.radius*THREE.MathUtils.lerp(display,ratio,physicalSpacing)).add(body.position);
   }
 
+  function materialColors(root) {
+    const palette=new Map();
+    root.traverse((object)=>{
+      for(const material of Array.isArray(object.material) ? object.material : [object.material]) {
+        if(material?.color && !palette.has(material))palette.set(material,material.color.clone());
+      }
+    });
+    return [...palette];
+  }
+
+  function satelliteLighting(item,body,relativeKm) {
+    const distanceKm=relativeKm.length();
+    const radius=physicalBodies[body.entry.id].radiusKm;
+    sunRay.copy(body.position).setLength(-body.distanceAU*astronomicalUnitKm).sub(relativeKm);
+    const sunDistance=sunRay.length();
+    penumbraNormal.crossVectors(sunRay,relativeKm);
+    const separation=Math.atan2(penumbraNormal.length(),-sunRay.dot(relativeKm));
+    const transmission=eclipseLight(separation,Math.asin(Math.min(1,radius/distanceKm)),Math.asin(695700/sunDistance));
+    item.solarVisibility=transmission;
+    if(item.appliedLight===transmission)return;
+    item.appliedLight=transmission;
+    for(const [material,base] of item.palette)material.color.copy(base).multiplyScalar(.035+.965*transmission);
+    if(item.haze)item.haze.material.uniforms.solarVisibility.value=transmission;
+  }
+
   function update(stamp, days, parent, visible, exact, tracked, physicalSpacing) {
     for(const item of entries.values()) {
-      const {info,group,guide}=item;
+      const {info,group,guide,haze}=item;
       const body=planets.get(info.parent);
       const data=trajectories?.[info.id];
       group.visible=visible && (parent===info.parent || parent==='map') && interpolateObserved(data,stamp,vector);
@@ -185,6 +258,7 @@ export function createObservedOrbits(world, planets, assets, redraw) {
         }).catch(()=>{item.texture=undefined;});
       }
       item.distance=vector.length();
+      satelliteLighting(item,body,vector);
       toDisplay(body,vector,exact,physicalSpacing);
       group.position.copy(vector);
       if(info.artificial) {
@@ -196,6 +270,10 @@ export function createObservedOrbits(world, planets, assets, redraw) {
         tracked===info.id ? info.artificial ? .34 : Math.max(.19,body.entry.radius*info.radius/physical.radiusKm) :
           info.artificial ? .095 : Math.max(.067,body.entry.radius*info.radius/physical.radiusKm*.79);
       group.scale.setScalar(radius);
+      if(haze) {
+        haze.visible=tracked===info.id && !exact;
+        haze.material.uniforms.radius.value=radius;
+      }
       const step=Math.floor(stamp/300);
       if(guide.visible && (item.trailStep!==step || item.trailSpacing!==physicalSpacing)) {
         if(item.trailStep!==step) {

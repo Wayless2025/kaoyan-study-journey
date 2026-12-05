@@ -639,7 +639,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       if(options.physics) {
         report.observed=[...observed.entries].filter(([,item])=>item.group.visible).map(([id,item])=>({
           id,name:item.info.name,distanceKm:item.distance,position:item.group.position.toArray(),
-          officialModel:Boolean(item.model),
+          officialModel:Boolean(item.model), atmosphere:Boolean(item.haze?.visible), sunVisible:item.solarVisibility,
         }));
         report.catalogueStars=stars.count();
         report.zodiacalUpdates=dust.updates();

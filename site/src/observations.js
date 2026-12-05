@@ -12,7 +12,7 @@ const sources={
   politics:{title:'火星地面观测',credit:'NASA / JPL-Caltech · 毅力号',link:mars+'/mars2020/multimedia/raw-images/',load:marsObservation},
   exam:{title:'太阳极紫外观测',credit:'NASA SDO / AIA · 30.4 nm',link:sdo+'/data/',load:solarObservation},
   math:{title:'水星 · 贝皮科伦坡号',credit:'ESA / JAXA',link:mercury,
-    description:'任务速览提供探测器的位置、地面站联络和水星轨道阶段。'},
+    description:'近景采用 2026 年 11 月入轨后公开的组合体构型。任务速览提供探测器的位置和任务阶段。'},
   computing:{title:'土星 · 卡西尼号',credit:'NASA / JPL-Caltech / SSI',link:cassini,
     description:'查看卡西尼号任务影像与历史观测。'},
 };
