@@ -22,7 +22,8 @@ await mkdir(covers,{recursive:true});
 const coverQueue=[];
 for(const record of data.practices) {
   if(!record.images.some((image)=>image.available))continue;
-  const filename=encodeURIComponent(record.id)+'.webp';
+  const coverKey=/^[\w-]+$/.test(record.id) ? record.id : '@'+Buffer.from(record.id).toString('base64url');
+  const filename=coverKey+'.webp';
   const sources=record.images.filter((image)=>image.available).map(({file})=>join(repository,file));
   coverQueue.push({record,filename,sources});
 }

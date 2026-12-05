@@ -294,12 +294,6 @@ const planetFragment = `
       outColor *= exp(-depth*(sunMass*.51+viewMass*.63));
       outColor += texture2D(night,tex).rgb * (1. - smoothstep(-.18,-.04,solar)) * .34;
     }
-    if (earth > .5 && economy>.5) {
-      float cloudAlpha=(1.-exp(-2.85*pow(cloudMask,1.56)))*.91;
-      float cloudLight=.004+sunlightGain*transmission*.93*daylight;
-      vec3 cloudColor=mix(vec3(.99,.70,.52),vec3(.99,1.,1.02),smoothstep(-.05,.23,solar))*cloudLight;
-      outColor=mix(outColor,cloudColor,cloudAlpha);
-    }
     gl_FragColor = vec4(outColor, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -332,6 +326,35 @@ const cloudFragment = `
   }
 `;
 
+const earthEconomyFragment = `
+  uniform sampler2D day, water, night, cloud;
+  uniform vec3 sun, body, baseTone;
+  uniform float sunlightGain;
+  varying vec2 tex;
+  varying vec3 point, vNormal;
+  ${transitShader}
+  void main() {
+    vec3 n=normalize(vNormal);
+    vec3 toSun=normalize(sun-body);
+    vec3 toEye=normalize(cameraPosition-point);
+    float cosine=dot(n,toSun);
+    float sunlight=sunlightGain*openSun(point,toSun)*daylightOfDisc(cosine);
+    float cloudMask=texture2D(cloud,tex).r;
+    float cloudCover=smoothstep(.06,.91,cloudMask);
+    vec3 ground=texture2D(day,tex).rgb*baseTone;
+    float rim=1.-max(0.,dot(n,toEye));
+    ground*=vec3(1.-.08*rim,1.-.12*rim,1.-.2*rim);
+    float highlight=pow(max(0.,dot(n,normalize(toSun+toEye))),61.)*texture2D(water,tex).r*.062;
+    vec3 surface=ground*(.008+sunlight*(1.-.40*cloudCover)) + sunlight*highlight;
+    surface+=.31*texture2D(night,tex).rgb*(1.-smoothstep(-.18,-.04,cosine));
+    vec3 white=mix(vec3(.99,.70,.54),vec3(.98,.99,1.),smoothstep(-.05,.23,cosine));
+    vec3 clouds=white*(.004+sunlight*.93);
+    gl_FragColor=vec4(mix(surface,clouds,cloudCover*.89),1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
 const atmosphereFragment = `
   uniform vec3 color;
   uniform vec3 body;
@@ -351,6 +374,14 @@ const atmosphereFragment = `
     return vec2(-b-split,-b+split);
   }
   void main() {
+    if(terrestrial>.5 && economy>.5) {
+      vec3 n=normalize(point-body);
+      float rim=1.-smoothstep(.0,.32,dot(n,normalize(cameraPosition-point)));
+      float light=smoothstep(-.17,.74,dot(n,normalize(sun-body)));
+      gl_FragColor=vec4(vec3(.24,.48,.83)*sunlightGain,rim*rim*light*.23);
+      #include <colorspace_fragment>
+      return;
+    }
     vec3 eye = cameraPosition - body;
     vec3 ray = normalize(point-cameraPosition);
     vec2 top = impact(eye, ray, shell);
@@ -897,6 +928,11 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         value.globe.geometry = value.entry.rings ? (low ? smallOblate : oblate) : low ? small : value.entry.id==='english' || value.entry.sun ? front : geometry;
         if (value.globe.material.uniforms?.economy) value.globe.material.uniforms.economy.value = low ? 1 : 0;
         if(value.clouds) {
+          const fragment=low ? earthEconomyFragment : planetFragment;
+          if(value.globe.material.fragmentShader!==fragment) {
+            value.globe.material.fragmentShader=fragment;
+            value.globe.material.needsUpdate=true;
+          }
           value.clouds.geometry = value.globe.geometry;
           value.clouds.visible = !low;
         }

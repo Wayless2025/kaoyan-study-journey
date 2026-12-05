@@ -131,10 +131,10 @@ body[data-scene="record"] .brief h2 { font-size: clamp(1.55rem,4vw,3.5rem); lett
 .time-entries { max-height: 22svh; overflow: auto; }
 .time-entries button { display: block; text-align: left; }
 .transition-actions { position: absolute; right: 5vw; bottom: 6.18rem; z-index: 2; }
-.transition-actions button + button { margin-left: .9rem; }
+.transition-actions > button + button { margin-left: .9rem; }
 .transition-actions button[aria-pressed="true"] {color:#efc284;}
 .map-modes { display: flex; gap: .85rem; justify-content: end; border-block-start: 1px solid var(--rule); margin-top: .5rem; }
-.map-modes button { margin: 0 !important; font-size: .84rem; padding-inline: .05rem; }
+.map-modes button { font-size: .84rem; padding-inline: .05rem; }
 #score-series { display: block; width: min(100%, 17rem); margin-left: auto; font-size: .77rem;
   padding: .35rem .45rem; background: #0c121a; border: 1px solid var(--line); color: var(--paper); }
 body[data-scene="map"] .transition-actions { right: 5vw; bottom: 8.2rem; text-align: right; }
