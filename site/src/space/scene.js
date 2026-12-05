@@ -315,12 +315,12 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     if(targetPerspective) perspectiveFocus=nearby;
     perspective=motion.matches ? targetPerspective : THREE.MathUtils.lerp(perspective,targetPerspective,1-Math.exp(-dt*5));
     if(Math.abs(perspective-targetPerspective)<.002) perspective=targetPerspective;
-    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective);
+    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveClock && orbitalDays===0);
     const inSpace=active!=='home' || controller.flying;
     const archiveVisible=studyMarkers || usesArchiveDate || satellites.bodies.has(active);
     satellites.draw(day-epochDay,active,archiveVisible&&inSpace&&scaleBlend<.26,perspectiveFocus,perspective);
     const stamp=utcFromTdb(day);
-    observed.update(stamp,nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked);
+    observed.update(stamp,day,nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked);
     observed.illuminate(stamp,nearby,!archiveVisible);
     sunlight.intensity=2.4*(planets.bodies.get(nearby)?.globe.material.uniforms?.sunlightGain?.value ?? 1);
     controller.update(dt,desired(active),!motion.matches,avoid);
@@ -490,6 +490,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     precompile=idle(()=>{
       if (disposed) return;
       renderer.compileAsync(world,camera).catch(()=>{});
+      if(!navigator.connection?.saveData)planets.prepareObservedClouds();
       if(!mobile.matches && !quality.software && !navigator.connection?.saveData) loadSky('sky-catalog',2);
       for(const id of ['politics','math','computing']) planets.load(id);
       if(quality.tier===2 && !navigator.connection?.saveData) planets.load('english',true);
@@ -554,6 +555,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     resetOrbit(){orbitalPlaying=false;orbitalDays=0;schedule();},
     distanceToSun(id){return planets.bodies.get(id)?.distanceAU;},
     skip(){controller.skip();schedule();},
+    cloudDate(){return planets.cloudDate();},
     reset(){Object.assign(overview,{yaw:-.23,pitch:.66,distance:1});({yaw,pitch,distance}=overview);schedule();},
     pause(value){paused=value;previous=0;if(!value)schedule();},
     inspect(value){inspecting=value;schedule();},
@@ -575,6 +577,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
           officialModel:Boolean(item.model),
         }));
         report.catalogueStars=stars.count();
+        report.earthCloudDate=planets.cloudDate();
         report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).ephemeris]));
         report.sunlight=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.sunlightGain.value]));
         report.renderedBodies=Object.fromEntries(markerBodies.map(({entry,position,group})=>[entry.id,

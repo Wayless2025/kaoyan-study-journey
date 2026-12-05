@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '37 3 * * *'
+    - cron: '37 3,9,15,21 * * *'
   workflow_dispatch:
 
 permissions:
@@ -29,12 +29,20 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: site/package-lock.json
-      - name: 刷新公开卫星和航天器星历
+      - name: 刷新卫星星历和观测影像
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         working-directory: site
         run: |
           python3 scripts/refresh-observation-orbits.py
           python3 scripts/refresh-observation-images.py
+      - name: 刷新 NOAA 地球红外云层
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        working-directory: site
+        run: |
+          python3 -m venv "$RUNNER_TEMP/odyssey-weather"
+          "$RUNNER_TEMP/odyssey-weather/bin/pip" install netCDF4 Pillow
+          "$RUNNER_TEMP/odyssey-weather/bin/python" scripts/refresh-earth-clouds.py
       - name: 安装和构建
         working-directory: site
         run: |

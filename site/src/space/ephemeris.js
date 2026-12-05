@@ -39,12 +39,40 @@ const orientation = {
   english: [0,-.641,90,-.557,190.147,360.9856235],
   politics: [317.269202,-.10927547,54.432516,-.05827105,176.049863,350.891982443297],
   computing: [40.589,-.036,83.537,-.004,38.90,810.7939024],
+  moon: [269.9949,.0031,66.5392,.0130,38.3213,13.17635815],
 };
+
+// PCK00011 lunar libration terms, with phase rates in degrees per day.
+const lunarTerms=[
+  [125.045,-.0529921,-3.8787,1.5419,3.5610],
+  [250.089,-.1059842,-.1204,.0239,.1208],
+  [260.008,13.0120009,.0700,-.0278,-.0642],
+  [176.625,13.3407154,-.0172,.0068,.0158],
+  [357.529,.9856003,0,0,.0252],
+  [311.589,26.4057084,.0072,-.0029,-.0066],
+  [134.963,13.0649930,0,.0009,-.0047],
+  [276.617,.3287146,0,0,-.0046],
+  [34.226,1.7484877,0,0,.0028],
+  [15.134,-.1589763,-.0052,.0008,.0052],
+  [119.743,.0036096,0,0,.0040],
+  [239.961,.1643573,0,0,.0019],
+  [25.053,12.9590088,.0043,-.0009,-.0044],
+];
 
 export function rotationAngles(id, days) {
   const [ra,dRa,dec,dDec,W,dW]=orientation[id];
   const century=days/36525;
-  return [(ra+dRa*century)*degree,(dec+dDec*century)*degree,wrap((W+dW*days)*degree)];
+  let alpha=ra+dRa*century, delta=dec+dDec*century, meridian=W+dW*days;
+  if(id==='moon') {
+    meridian-=1.4e-12*days**2;
+    for(const [angle,rate,raTerm,decTerm,meridianTerm] of lunarTerms) {
+      const phase=(angle+rate*days)*degree;
+      alpha+=raTerm*Math.sin(phase);
+      delta+=decTerm*Math.cos(phase);
+      meridian+=meridianTerm*Math.sin(phase);
+    }
+  }
+  return [alpha*degree,delta*degree,wrap(meridian*degree)];
 }
 
 export function eccentricAnomaly(mean, eccentricity) {

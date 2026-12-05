@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { astronomicalUnitKm, chartUnitsPerAU, obliquity, physicalBodies } from './ephemeris.js';
+import { astronomicalUnitKm, chartUnitsPerAU, obliquity, physicalBodies, rotationAngles } from './ephemeris.js';
+import { alignSphere } from './frames.js';
 
 export const observedCatalog=[
   {id:'moon', parent:'english', name:'月球', radius:1737.4, texture:'moon-lroc', period:27.32*24},
@@ -113,7 +114,7 @@ export function createObservedOrbits(world, planets, assets, redraw) {
     entries.set(info.id,{info,group,guide,mesh,trailStep:null,distance:0});
   }
 
-  const detailed=new Set(['iss','mro','phobos','deimos']);
+  const detailed=new Set(['iss','mro','phobos','deimos','mimas']);
   let decoder,loader;
   function detail(item) {
     if(item.detail || !detailed.has(item.info.id))return;
@@ -162,7 +163,7 @@ export function createObservedOrbits(world, planets, assets, redraw) {
     return kilometers.setLength(body.entry.radius*display).add(body.position);
   }
 
-  function update(stamp, parent, visible, exact, tracked) {
+  function update(stamp, days, parent, visible, exact, tracked) {
     for(const item of entries.values()) {
       const {info,group,guide}=item;
       const body=planets.get(info.parent);
@@ -184,7 +185,8 @@ export function createObservedOrbits(world, planets, assets, redraw) {
       group.position.copy(vector);
       if(info.artificial) {
         if(interpolateObserved(data,stamp-20,previous))group.lookAt(toDisplay(body,previous,exact));
-      } else group.lookAt(body.position);
+      } else if(info.id==='moon')alignSphere(group.quaternion,rotationAngles('moon',days));
+      else group.lookAt(body.position);
       const physical=physicalBodies[info.parent];
       const radius=exact ? (info.radius??.045)*chartUnitsPerAU/astronomicalUnitKm :
         tracked===info.id ? info.artificial ? .34 : Math.max(.19,body.entry.radius*info.radius/physical.radiusKm) :

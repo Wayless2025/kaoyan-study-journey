@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, obliquity, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds } from './ephemeris.js';
+import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds } from './ephemeris.js';
+import { alignSphere } from './frames.js';
 import referenceVectors from './ephemeris-vectors.json';
 
 export const catalog = [
@@ -41,23 +42,13 @@ export function orbitalPath(id, days) {
 }
 
 function orientationFrame() {
-  const west=new THREE.Vector3(), north=new THREE.Vector3(), tangent=new THREE.Vector3(), tip=new THREE.Vector3();
   const matrix=new THREE.Matrix4();
   const spinAxis=new THREE.Vector3(0,1,0);
   const rotation=new THREE.Quaternion();
-  const eclipticCos=Math.cos(obliquity),eclipticSin=Math.sin(obliquity);
-  const equatorial=(target,x,y,z)=>target.set(x,z*eclipticCos-y*eclipticSin,-y*eclipticCos-z*eclipticSin);
   return function align(body, days, drift) {
-    const [ra,dec,meridian]=rotationAngles(body.entry.id,days);
-    equatorial(north,Math.cos(dec)*Math.cos(ra),Math.cos(dec)*Math.sin(ra),Math.sin(dec));
-    equatorial(west,-Math.sin(ra),Math.cos(ra),0);
-    tangent.crossVectors(north,west);
-    west.multiplyScalar(Math.cos(meridian)).addScaledVector(tangent,Math.sin(meridian));
-    tip.crossVectors(west,north);
-    body.pole.copy(north);
-    body.globe.quaternion.setFromRotationMatrix(matrix.makeBasis(west,north,tip));
+    alignSphere(body.globe.quaternion,rotationAngles(body.entry.id,days),body.pole);
     if(body.rings) {
-      body.rings.orbit.quaternion.setFromUnitVectors(spinAxis,north);
+      body.rings.orbit.quaternion.setFromUnitVectors(spinAxis,body.pole);
     }
     if(body.clouds) {
       rotation.setFromAxisAngle(spinAxis,drift);
@@ -583,7 +574,8 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
   const halo = glowTexture();
   const pending = new Map();
   const align=orientationFrame();
-  let earthLayers;
+  let earthLayers, cloudRequest, cloudSnapshot;
+  let referenceCloud=black;
 
   for (const entry of catalog) {
     const group = new THREE.Group();
@@ -691,8 +683,9 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
       if(map==='earth' && !earthLayers) {
         const layers=[['earth-normal','normalMap',false],['earth-water','water',false],['earth-night','night',true],['cloud','cloud',false]];
         earthLayers=Promise.allSettled(layers.map(async ([asset,uniform,isColor])=>{
-          uniforms[uniform].value=await textures.get(asset,isColor);
-          if(uniform==='cloud') body.clouds.material.uniforms.cloud.value=uniforms.cloud.value;
+          const texture=await textures.get(asset,isColor);
+          if(uniform==='cloud')referenceCloud=texture;
+          else uniforms[uniform].value=texture;
           requestFrame();
         }));
       }
@@ -719,12 +712,33 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
   const initial = priority==='map' ? Promise.all(['english','politics','math','computing'].map((id)=>load(id)))
     : load(priority==='home' ? 'english' : priority);
 
+  function prepareObservedClouds() {
+    cloudRequest ??= fetch('./assets/observation/earth-clouds.json',{signal:AbortSignal.timeout(7000)})
+      .then(async (response)=>{
+        if(!response.ok)return;
+        const {captured}=await response.json();
+        const age=Date.now()-Date.parse(captured);
+        if(!Number.isFinite(age) || age<0 || age>36*3600000)return;
+        const texture=await textures.get('earth-cloud-observed',false);
+        cloudSnapshot={captured,expires:Date.parse(captured)+36*3600000,texture};
+        requestFrame();
+      }).catch(()=>{cloudRequest=undefined;});
+  }
+
   return {
     bodies,
     initial,
+    prepareObservedClouds,
+    cloudDate(){return bodies.get('english').cloudDate;},
     pickables: [...bodies.values()].map(({ globe }) => globe),
     load,
-    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0) {
+    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useObservedClouds=true) {
+      const earth=bodies.get('english');
+      const snapshot=useObservedClouds && cloudSnapshot?.expires>Date.now() ? cloudSnapshot : null;
+      const cloud=snapshot?.texture ?? referenceCloud;
+      earth.globe.material.uniforms.cloud.value=cloud;
+      earth.clouds.material.uniforms.cloud.value=cloud;
+      earth.cloudDate=snapshot?.captured ?? null;
       for (const body of bodies.values()) {
         const {entry,globe,position}=body;
         if(entry.sun) {
@@ -742,7 +756,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           position.set(precise.x*scale,precise.y*scale,precise.z*scale);
           globe.material.uniforms.solarDisc.value=Math.asin(695700/(body.distanceAU*astronomicalUnitKm));
           globe.material.uniforms.sunlightGain.value=(precise.semiMajorAU/body.distanceAU)**2;
-          align(body,days,elapsedDays*.46);
+          align(body,days,body.cloudDate ? 0 : elapsedDays*.46);
         }
       }
       const observer=bodies.get(localView);

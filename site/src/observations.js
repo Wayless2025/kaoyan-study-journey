@@ -55,6 +55,7 @@ export function connectObservations() {
   const title=document.querySelector('#live-title');
   const status=document.querySelector('#live-status');
   const image=document.querySelector('#live-image');
+  const clouds=document.querySelector('#live-clouds');
   const sourceLink=document.querySelector('#live-source');
   const sourcesCache=new Map();
   let backups;
@@ -63,7 +64,7 @@ export function connectObservations() {
   dialog.addEventListener('close',()=>{if(!dialog.open)request++;});
   return {
     has:id=>Boolean(sources[id]),
-    async show(id) {
+    async show(id,cloudDate) {
       const source=sources[id];
       if(!source)return;
       const version=++request;
@@ -72,6 +73,8 @@ export function connectObservations() {
       sourceLink.textContent=source.credit+' ↗';
       image.hidden=true;
       image.removeAttribute('src');
+      clouds.hidden=id!=='english' || !cloudDate;
+      if(!clouds.hidden)clouds.querySelector('span').textContent='三维地球红外云层 · '+beijingTime.format(new Date(cloudDate))+' · 极区采用参考云纹理';
       status.textContent=source.description ?? '正在读取最新观测…';
       if(!dialog.open)dialog.showModal();
       if(!source.load)return;
