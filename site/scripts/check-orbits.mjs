@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { buildData } from './data.mjs';
 import { orbitFor, subjectOrbits, workDate, workTarget } from '../src/records.js';
-import { astronomicalUnitKm, eccentricAnomaly, eclipseLight, moonPosition, orbitDay, sampledOrbit } from '../src/space/ephemeris.js';
+import { astronomicalUnitKm, eccentricAnomaly, eclipseLight, moonPosition, orbitDay, sampledOrbit, saturnRingBounds } from '../src/space/ephemeris.js';
 
 const root=resolve(fileURLToPath(new URL('../..',import.meta.url)));
 const original=await buildData(root);
@@ -56,7 +56,7 @@ for (const record of original.practices) {
   const end=moonPosition(orbit,orbit.periodDays,{});
   assert.ok(Math.hypot(start.x-end.x,start.y-end.y,start.z-end.z)<1e-9);
   if(record.subject==='408') {
-    assert.ok(orbit.radius*(1-orbit.eccentricity)>4.8*2.34);
+    assert.ok(orbit.radius*(1-orbit.eccentricity)>4.8*saturnRingBounds[1]);
     assert.ok(Math.abs(orbit.tilt)<.042);
   }
   originalOrbits.set(workTarget(record.id),orbit);

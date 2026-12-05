@@ -28,6 +28,7 @@ export const physicalBodies = {
   politics: { radiusKm:3396.19, gravity:42828.38, tilt:25.19 * degree, displayAxis:75 },
   computing: { radiusKm:60268, gravity:37931207.8, tilt:26.73 * degree, displayAxis:139 },
 };
+export const saturnRingBounds = [74510,140580].map((km)=>km/physicalBodies.computing.radiusKm);
 
 // Principal IAU orientation terms as published in the NAIF PCK00011 kernel.
 // Right ascension and declination drift per century, prime meridian per day.

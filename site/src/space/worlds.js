@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, obliquity, physicalBodies, rotationAngles, sampledOrbit } from './ephemeris.js';
+import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, obliquity, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds } from './ephemeris.js';
 import referenceVectors from './ephemeris-vectors.json';
 
 export const catalog = [
@@ -69,6 +69,8 @@ const black = new THREE.DataTexture(new Uint8Array([0,0,0,255]), 1, 1);
 black.needsUpdate = true;
 const flatNormal = new THREE.DataTexture(new Uint8Array([128,128,255,255]),1,1);
 flatNormal.needsUpdate = true;
+const clear = new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);
+clear.needsUpdate = true;
 
 const geometry = new THREE.SphereGeometry(1, 72, 44);
 const front = new THREE.SphereGeometry(1, 96, 64);
@@ -155,6 +157,12 @@ const transitShader = `
   }
 `;
 
+const ringDepthShader = `
+  float ringDepth(float opacity) {
+    return -log(max(.004,1.-opacity));
+  }
+`;
+
 const planetFragment = `
   uniform sampler2D day;
   uniform sampler2D normalMap;
@@ -177,6 +185,7 @@ const planetFragment = `
   varying vec3 point;
   varying vec3 vNormal;
   ${transitShader}
+  ${ringDepthShader}
 
   vec3 bump(vec3 n, vec3 mapN) {
     vec3 px = dFdx(point), py = dFdy(point);
@@ -222,8 +231,11 @@ const planetFragment = `
       if (abs(incidence) > .0001) {
         float travel = -dot(point - body, ringAxis) / incidence;
         float across = length(point + toSun * travel - body) / radius;
-        if (travel > 0. && across > 1.29 && across < 2.34) {
-          shadow *= 1. - texture2D(rings, vec2((across - 1.29) / 1.05,.5)).a * .62;
+        const float inner = ${saturnRingBounds[0]};
+        const float outer = ${saturnRingBounds[1]};
+        if (travel > 0. && across > inner && across < outer) {
+          float opacity = texture2D(rings, vec2((across-inner)/(outer-inner),.5)).a;
+          shadow *= exp(-ringDepth(opacity)/max(.02,abs(incidence)));
         }
       }
     }
@@ -357,17 +369,18 @@ function glowTexture() {
   return new THREE.CanvasTexture(sheet);
 }
 
-function ringsMesh(radius, textures, axis) {
-  const shape = new THREE.RingGeometry(radius * 1.29, radius * 2.34, 128);
+function ringsMesh(radius, axis) {
+  const [inner,outer]=saturnRingBounds;
+  const shape = new THREE.RingGeometry(radius*inner, radius*outer, 160);
   const dots = shape.attributes.position;
   const uv = shape.attributes.uv;
   for (let i=0; i<dots.count; i++) {
     const r = Math.hypot(dots.getX(i),dots.getY(i)) / radius;
-    uv.setXY(i, (r-1.29)/1.05, .5);
+    uv.setXY(i, (r-inner)/(outer-inner), .5);
   }
   const material = new THREE.ShaderMaterial({
     vertexShader: vertex, side: THREE.DoubleSide, transparent: true, depthWrite: false,
-    uniforms: { sun: { value: sunPosition }, body:{ value: new THREE.Vector3() }, radius:{ value: radius }, atlas:{ value: black }, axis:{ value: axis }, solarDisc:{value:.00049} },
+    uniforms: { sun: { value: sunPosition }, body:{ value: new THREE.Vector3() }, radius:{ value: radius }, atlas:{ value: clear }, axis:{ value: axis }, solarDisc:{value:.00049} },
     fragmentShader: `
       varying vec2 tex;
       varying vec3 point;
@@ -378,8 +391,10 @@ function ringsMesh(radius, textures, axis) {
       uniform float solarDisc;
       uniform sampler2D atlas;
       ${discShader}
+      ${ringDepthShader}
       void main() {
         vec4 rings = texture2D(atlas,tex);
+        if (rings.a < .002) discard;
         vec3 ray = normalize(sun-body);
         vec3 viewRay = normalize(cameraPosition-point);
         vec3 offset = point-body;
@@ -390,11 +405,17 @@ function ringsMesh(radius, textures, axis) {
         float shaded = t > 0. ? mix(.075,1.,discVisibility(fromAxis,radius,max(.0001,tan(solarDisc)*t))) : 1.;
         float incidence = max(.035,abs(dot(axis,ray)));
         float viewing = max(.06,abs(dot(axis,viewRay)));
-        float opacity = (1.-exp(-rings.a*1.4/viewing))*smoothstep(.003,.04,rings.a);
-        if (opacity < .002) discard;
+        float depth = ringDepth(rings.a);
+        float toViewer = exp(-depth/viewing);
+        float toSource = exp(-depth/incidence);
+        float opacity = 1.-toViewer;
+        float reflected = incidence/(incidence+viewing)*(1.-toSource*toViewer);
+        float difference = incidence-viewing;
+        float transmitted = abs(difference)>.001
+          ? incidence*(toSource-toViewer)/difference : depth/viewing*toViewer;
+        float light = dot(ray,axis)*dot(viewRay,axis)>0. ? reflected : transmitted;
         float forward = .8 + .35 * pow(max(0.,dot(-ray,viewRay)),4.);
-        float lit = (dot(ray,axis)*dot(viewRay,axis)>0. ? .54 : .29)+.51*incidence;
-        gl_FragColor = vec4(rings.rgb * shaded * lit * forward, opacity*.88);
+        gl_FragColor = vec4(rings.rgb*(.10+1.82*shaded*light/max(opacity,.001))*forward,opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -406,7 +427,6 @@ function ringsMesh(radius, textures, axis) {
   orbit.rotation.z = -.28;
   orbit.rotation.x = .19;
   orbit.add(ring);
-  textures.get('ring').then((asset) => { material.uniforms.atlas.value = asset; }).catch(() => {});
   return { orbit, ring };
 }
 
@@ -512,7 +532,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
         vertexShader: vertex, fragmentShader: planetFragment,
         uniforms:{
           day:{ value:black }, normalMap:{ value:flatNormal }, water:{ value:black }, night:{ value:black },
-          cloud:{ value:black }, rings:{ value:black }, sun:{ value:sunPosition }, body:{ value:position },
+          cloud:{ value:black }, rings:{ value:clear }, sun:{ value:sunPosition }, body:{ value:position },
           ringAxis:{ value:pole }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 }, measuredTerrain:{value:0},
           airless:{value:map==='mercury' ? 1 : 0},
           satelliteShadow:{value:Array.from({length:4},()=>new THREE.Vector4())},casterCount:{value:0},solarDisc:{value:.00465},
@@ -544,7 +564,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
         group.add(clouds);
       }
       if (entry.rings) {
-        rings = ringsMesh(radius,textures,pole);
+        rings = ringsMesh(radius,pole);
         rings.orbit.rotation.set(0,0,physicalBodies[entry.id].tilt);
         pole.applyEuler(rings.orbit.rotation);
         rings.ring.material.uniforms.body.value = position;
@@ -565,8 +585,15 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     const body = bodies.get(id);
     const map = body?.entry.map;
     if (!map) return;
+    if(body.rings && !body.rings.profile) {
+      body.rings.profile=textures.get('ring-profile').then((texture)=>{
+        body.rings.ring.material.uniforms.atlas.value=texture;
+        body.globe.material.uniforms.rings.value=texture;
+        requestFrame();
+      }).catch(()=>{body.rings.profile=undefined;});
+    }
     const level = high ? 2 : 1;
-    if ((body.level || 0) >= level) return;
+    if ((body.level || 0) >= level) return body.rings?.profile;
     const key = id + ':' + level;
     if (pending.has(key)) return pending.get(key);
     const loading = (async () => {
@@ -590,7 +617,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
       if (map === 'earth') {
         const layers=await requestedEarthLayers;
         if(earthLayers===requestedEarthLayers && layers.some(({status})=>status==='rejected')) earthLayers=undefined;
-      } else if (body.rings) uniforms.rings.value = await textures.get('ring');
+      } else if (body.rings) await body.rings.profile;
       else if (map==='mars'&&high) {
         uniforms.normalMap.value=await textures.get('mars-mola-normal',false);
         uniforms.measuredTerrain.value=1;
@@ -666,6 +693,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
       for(const shape of geometries) shape.dispose();
       black.dispose();
       flatNormal.dispose();
+      clear.dispose();
     },
   };
 }
