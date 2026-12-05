@@ -13,6 +13,7 @@ export { catalog };
 const { clamp } = THREE.MathUtils;
 const radians = THREE.MathUtils.degToRad;
 const orbitPitchLimit = radians(79);
+const albedo={math:.142,english:.434,politics:.170,computing:.499};
 const tdbDayNow=()=>tdbFromUtc(Date.now()/1000);
 
 function traceTrajectory(checkins) {
@@ -116,6 +117,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const projected = new THREE.Vector3();
   const solarObserver = new THREE.Vector3();
   const nearPlanet = new THREE.Vector3();
+  const viewDirection=new THREE.Vector3(), eyeFromWorld=new THREE.Vector3(), sunlightVector=new THREE.Vector3();
   const raycaster = new THREE.Raycaster();
   const pointers = new Map();
   let drag=null;
@@ -150,6 +152,28 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
   let precompile;
   let skyExposure=.38;
+  let starExposure=.84;
+
+  function meteredStars(id) {
+    const body=planets.bodies.get(id);
+    if(!body || (!body.entry.sun && !body.entry.subject))return .92;
+    eyeFromWorld.copy(camera.position).sub(body.position);
+    const range=eyeFromWorld.length();
+    eyeFromWorld.normalize();
+    const halfField=radians(camera.fov/2);
+    const radius=body.entry.radius*body.group.scale.x;
+    const angular=Math.asin(Math.min(1,radius/range));
+    const fraction=Math.min(1,(angular/halfField)**2);
+    camera.getWorldDirection(viewDirection);
+    const inFrame=THREE.MathUtils.smoothstep(-eyeFromWorld.dot(viewDirection),Math.cos(halfField+angular+.11),Math.cos(halfField*.50));
+    if(!inFrame)return .92;
+    sunlightVector.copy(body.position).negate().normalize();
+    const cosine=clamp(eyeFromWorld.dot(sunlightVector),-1,1);
+    const angle=Math.acos(cosine);
+    const phase=(Math.sin(angle)+(Math.PI-angle)*cosine)/Math.PI;
+    const intensity=body.entry.sun ? 3.8 : albedo[id]*phase/body.distanceAU**2;
+    return .92/(1+2.8*fraction*intensity*inFrame);
+  }
 
   function updateGuides(epoch) {
     if(Math.abs(guideEpoch-epoch)<.1) return;
@@ -361,7 +385,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       if(reference.ephemeris)nearPlanet.add(reference.ephemeris);
       solarObserver.lerp(nearPlanet,perspective);
     }
-    stars.update(day,solarObserver,quality.ratio(),active==='exam'?.42:.84,quality.tier===0);
+    const visibleStars=meteredStars(nearby);
+    starExposure=motion.matches ? visibleStars : THREE.MathUtils.lerp(starExposure,visibleStars,1-Math.exp(-dt*2.6));
+    stars.update(day,solarObserver,quality.ratio(),starExposure,quality.tier===0);
     dust.update(solarObserver,camera.position,didRender && quality.tier>0 && !quality.software);
     path.visible=active==='trail';
     for (const [id,guide] of guides) {
@@ -649,6 +675,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
           officialModel:Boolean(item.model), atmosphere:Boolean(item.haze?.visible), sunVisible:item.solarVisibility,
         }));
         report.catalogueStars=stars.count();
+        report.starExposure=starExposure;
         report.zodiacalUpdates=dust.updates();
         report.earthCloudDate=planets.projectionDate('english');
         report.measuredEarthFrame=planets.bodies.get('english').measuredOrientation;
