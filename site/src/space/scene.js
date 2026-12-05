@@ -97,6 +97,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const epochDay=orbitDay(epoch);
   let day=tdbDayNow(), dateOffset=0;
   let scaleBlend=0, perspective=1, perspectiveFocus='english', trueScale=false;
+  let physicalSpacing=false, spacingBlend=0;
   let orbitalDays=0, orbitalPlaying=false, reportedDate='';
   let yaw=-.23, pitch=.66, distance=1;
   const overview = {yaw,pitch,distance};
@@ -202,7 +203,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     if(tracking?.group.visible && tracking.info.parent===id) {
       const target=tracking.group.position;
       const azimuth=Math.atan2(target.x-item.position.x,target.z-item.position.z);
-      const distance=Math.max(2.35,tracking.group.scale.x*7.2);
+      const distance=Math.max(2.35,tracking.group.scale.x*7.2)*zoom;
       return circularCamera(target,azimuth+yaw*.56,pitch*.65,distance,mobile.matches ? 0 : -.09);
     }
     const radius = item.entry.radius;
@@ -296,14 +297,12 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       orbitalDays=Math.min(365,orbitalDays+dt*7);
       if(orbitalDays===365) {orbitalPlaying=false;onOrbitEnd();}
     }
+    let replayFinished=false;
     if(observedReplay?.playing) {
       const replay=observedReplay;
       replay.stamp=Math.min(replay.end,replay.stamp+dt*replay.rate);
       replay.playing=replay.stamp<replay.end;
-      if(!replay.playing || timestamp-replayLastReport>280) {
-        replayLastReport=timestamp;
-        onObservedClock(replay);
-      }
+      replayFinished=!replay.playing;
     }
     const archiveClock=usesArchiveDate || studyMarkers || satellites.bodies.has(active);
     const baseDay=archiveClock ? epochDay+dateOffset : observedReplay ? tdbFromUtc(observedReplay.stamp) : tdbDayNow();
@@ -331,7 +330,14 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     const archiveVisible=studyMarkers || usesArchiveDate || satellites.bodies.has(active);
     satellites.draw(day-epochDay,active,archiveVisible&&inSpace&&scaleBlend<.26,perspectiveFocus,perspective);
     const stamp=observedReplay?.stamp ?? utcFromTdb(day);
-    observed.update(stamp,day,nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked);
+    const targetSpacing=physicalSpacing && guides.has(active) && !archiveVisible ? 1 : 0;
+    spacingBlend=motion.matches ? targetSpacing : THREE.MathUtils.lerp(spacingBlend,targetSpacing,1-Math.exp(-dt*4));
+    if(Math.abs(spacingBlend-targetSpacing)<.002)spacingBlend=targetSpacing;
+    observed.update(stamp,day,nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked,spacingBlend);
+    if(tracked && (replayFinished || timestamp-replayLastReport>550)) {
+      replayLastReport=timestamp;
+      reportObservedClock();
+    }
     observed.illuminate(stamp,nearby,!archiveVisible);
     sunlight.intensity=2.4*(planets.bodies.get(nearby)?.globe.material.uniforms?.sunlightGain?.value ?? 1);
     controller.update(dt,desired(active),!motion.matches,avoid);
@@ -519,8 +525,12 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
 
   function resetObservedClock() {
     observedReplay=null;
+    reportObservedClock();
+  }
+
+  function reportObservedClock() {
     const item=observed.entries.get(tracked);
-    onObservedClock(item ? {rate:observedRate(item)} : null);
+    onObservedClock(item ? {rate:observedRate(item),distance:item.distance,...observedReplay} : null);
   }
 
   function observedRate(item) {
@@ -586,12 +596,17 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
         const end=observed.segmentEnd(tracked,stamp);
         observedReplay={stamp,end,playing:stamp<end,rate:observedRate(item)};
       }
-      onObservedClock(observedReplay);
+      reportObservedClock();
       schedule();
     },
     resetObserved(){
       resetObservedClock();
       controller.start(()=>desired(active),()=>{},motion.matches,clearance);
+      schedule();
+    },
+    physicalSpacing(value){
+      physicalSpacing=value;
+      if(tracked)controller.start(()=>desired(active),()=>{},motion.matches,clearance);
       schedule();
     },
     observedOptions(parent) {
@@ -630,6 +645,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
         report.zodiacalUpdates=dust.updates();
         report.earthCloudDate=planets.cloudDate();
         report.observedReplay=observedReplay ? {...observedReplay} : null;
+        report.observedSpacing=spacingBlend;
         report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).ephemeris]));
         report.sunlight=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.sunlightGain.value]));
         report.renderedBodies=Object.fromEntries(markerBodies.map(({entry,position,group})=>[entry.id,

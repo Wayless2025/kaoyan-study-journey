@@ -21,6 +21,7 @@ const modes=['auto','low','high'];
 const orbitTime=new Intl.DateTimeFormat('zh-CN',{
   timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,
 });
+const distanceText=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:0});
 const scopes=new Map();
 let mode='auto';
 let graphics=null;
@@ -383,12 +384,19 @@ function updateObservedClock(clock) {
   play.setAttribute('aria-pressed',String(playing));
   play.disabled=complete;
   $('observed-reset').hidden=!recorded;
-  const rate='1 秒模拟 '+clock.rate/60+' 分钟';
+  const rate=clock.rate%3600===0 ? '1 秒模拟 '+clock.rate/3600+' 小时' : '1 秒模拟 '+clock.rate/60+' 分钟';
   const time=recorded ? ' · 北京时间 '+orbitTime.format(new Date(clock.stamp*1000)) : '';
   $('observed-time').textContent=rate+time+(complete ? ' · 已到星历段末尾' : '');
+  $('observed-distance').textContent=clock.distance>0 ? '距主行星中心 '+distanceText.format(clock.distance)+' 公里' : '';
 }
 $('observed-play').onclick=()=>graphics?.playObserved();
 $('observed-reset').onclick=()=>graphics?.resetObserved();
+$('observed-spacing').onclick=(event)=>{
+  const button=event.currentTarget;
+  const exact=button.getAttribute('aria-pressed')!=='true';
+  button.setAttribute('aria-pressed',String(exact));
+  graphics?.physicalSpacing(exact);
+};
 function toggleStudy() {
   if(studyMarkers || scoresVisible) {
     studyMarkers=scoresVisible=false;

@@ -86,12 +86,14 @@
     <details id="observed-orbits" class="observed-orbits" hidden>
       <summary>观测天体</summary>
       <div id="observed-list"></div>
+      <button id="observed-spacing" type="button" class="quiet" aria-pressed="false">真实间距</button>
       <div id="observed-clock" hidden>
         <button id="observed-play" type="button" class="quiet" aria-pressed="false">播放轨迹</button>
         <button id="observed-reset" type="button" class="quiet" hidden>回到当前</button>
         <p id="observed-time"></p>
+        <p id="observed-distance"></p>
       </div>
-      <p>近轨视图压缩远距，小型航天器按比例放大以便辨认。</p>
+      <p>默认压缩远距，小天体和航天器适当放大。真实间距使用与主行星一致的距离比例。</p>
     </details>
     <div id="orbit-clock" class="orbit-clock" hidden>
       <button type="button" id="orbit-play" class="quiet" aria-pressed="false">播放公转</button>

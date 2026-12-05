@@ -109,7 +109,10 @@ export function createObservedOrbits(world, planets, assets, redraw) {
     group.visible=false;
     world.add(group);
     const guide=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:'#aebfd4',opacity:.28,transparent:true}));
+    guide.geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(97*3),3));
+    guide.geometry.setDrawRange(0,0);
     guide.visible=false;
+    guide.frustumCulled=false;
     world.add(guide);
     entries.set(info.id,{info,group,guide,mesh,trailStep:null,distance:0});
   }
@@ -156,20 +159,21 @@ export function createObservedOrbits(world, planets, assets, redraw) {
     for(const texture of textures)texture.dispose();
   }
 
-  function toDisplay(body, kilometers, exact) {
+  function toDisplay(body, kilometers, exact, physicalSpacing) {
     if(exact)return kilometers.multiplyScalar(chartUnitsPerAU/astronomicalUnitKm).add(body.position);
     const ratio=kilometers.length()/physicalBodies[body.entry.id].radiusKm;
     const display=ratio<=1.4 ? ratio : 1.4+1.18*Math.log(ratio/1.4);
-    return kilometers.setLength(body.entry.radius*display).add(body.position);
+    return kilometers.setLength(body.entry.radius*THREE.MathUtils.lerp(display,ratio,physicalSpacing)).add(body.position);
   }
 
-  function update(stamp, days, parent, visible, exact, tracked) {
+  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing) {
     for(const item of entries.values()) {
       const {info,group,guide}=item;
       const body=planets.get(info.parent);
       const data=trajectories?.[info.id];
       group.visible=visible && (parent===info.parent || parent==='map') && interpolateObserved(data,stamp,vector);
       guide.visible=group.visible && parent===info.parent && tracked===info.id && !exact;
+      if(!guide.visible)item.trailStep=null;
       if(!group.visible)continue;
       if(tracked===info.id)detail(item);
       if(info.texture && !item.texture) {
@@ -181,10 +185,10 @@ export function createObservedOrbits(world, planets, assets, redraw) {
         }).catch(()=>{item.texture=undefined;});
       }
       item.distance=vector.length();
-      toDisplay(body,vector,exact);
+      toDisplay(body,vector,exact,physicalSpacing);
       group.position.copy(vector);
       if(info.artificial) {
-        if(interpolateObserved(data,stamp-20,previous))group.lookAt(toDisplay(body,previous,exact));
+        if(interpolateObserved(data,stamp-20,previous))group.lookAt(toDisplay(body,previous,exact,physicalSpacing));
       } else if(info.id==='moon')alignSphere(group.quaternion,rotationAngles('moon',days));
       else group.lookAt(body.position);
       const physical=physicalBodies[info.parent];
@@ -193,16 +197,26 @@ export function createObservedOrbits(world, planets, assets, redraw) {
           info.artificial ? .095 : Math.max(.067,body.entry.radius*info.radius/physical.radiusKm*.79);
       group.scale.setScalar(radius);
       const step=Math.floor(stamp/300);
-      if(guide.visible && item.trailStep!==step) {
-        const points=[];
-        for(let index=0;index<=96;index++) {
-          const instant=stamp-info.period*1800+index/96*info.period*3600;
-          if(!interpolateObserved(data,instant,previous))break;
-          points.push(toDisplay(body,previous,false).sub(body.position).clone());
+      if(guide.visible && (item.trailStep!==step || item.trailSpacing!==physicalSpacing)) {
+        if(item.trailStep!==step) {
+          const [from,to]=segmentBounds(data,stamp);
+          const start=Math.max(from,stamp-info.period*1800), end=Math.min(to,stamp+info.period*1800);
+          item.trail=[];
+          for(let index=0;index<=96;index++) {
+            const instant=THREE.MathUtils.lerp(start,end,index/96);
+            if(!interpolateObserved(data,instant,previous))break;
+            item.trail.push(previous.clone());
+          }
+          item.trailStep=step;
         }
-        guide.geometry.dispose();
-        guide.geometry=new THREE.BufferGeometry().setFromPoints(points);
-        item.trailStep=step;
+        const attribute=guide.geometry.attributes.position;
+        for(const [index,point] of item.trail.entries()) {
+          toDisplay(body,previous.copy(point),false,physicalSpacing).sub(body.position);
+          attribute.setXYZ(index,previous.x,previous.y,previous.z);
+        }
+        guide.geometry.setDrawRange(0,item.trail.length);
+        attribute.needsUpdate=true;
+        item.trailSpacing=physicalSpacing;
       }
       guide.position.copy(body.position);
     }
@@ -232,16 +246,21 @@ export function createObservedOrbits(world, planets, assets, redraw) {
     }
   }
 
-  function segmentEnd(id,stamp) {
-    const series=trajectories?.[id];
-    if(!interpolateObserved(series,stamp,vector))return stamp;
+  function segmentBounds(series,stamp) {
     const rows=series.rows;
     const first=rows.findIndex(([time])=>time>=stamp);
     const next=rows.findIndex((row,index)=>index>first && row[7]!==rows[first][7]);
-    return rows[next<0 ? rows.length-1 : next-1][0];
+    let start=first;
+    while(start>0 && rows[start-1][7]===rows[first][7])start--;
+    return [rows[start][0],rows[next<0 ? rows.length-1 : next-1][0]];
   }
 
-  return {entries,load,update,illuminate,segmentEnd,available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
+  return {entries,load,update,illuminate,
+    segmentEnd(id,stamp) {
+      const series=trajectories?.[id];
+      return interpolateObserved(series,stamp,vector) ? segmentBounds(series,stamp)[1] : stamp;
+    },
+    available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
     disposed=true;
     decoder?.dispose();
     const geometries=new Set([sphere]),materials=new Set();
