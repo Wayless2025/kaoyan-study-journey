@@ -1,9 +1,13 @@
+import { physicalBodies, satellitePeriod } from './space/ephemeris.js';
+
 export const subjectOrbits = new Map([
   ['英语一','english'], ['政治','politics'], ['数学','math'], ['408','computing'],
 ]);
 
 export const workTarget = (id) => `work/${id}`;
 export const workDate = (record) => record.examDate || record.date || '';
+
+export const learningRecord = (record) => record.kind==='学习记录' || record.kind==='历程记录';
 
 export function matches(record, filters) {
   const {subject, kind, series, year, date, minimum, term} = filters;
@@ -29,16 +33,23 @@ function hash(value) {
 
 // Only this record and its own classification affect its orbit. The archive's order
 // and other records never enter this calculation.
-export function orbitFor(record, parentRadius, rings) {
+export function orbitFor(record, parentRadius, rings, lane=false) {
   const band = record.kind === '真题' ? 0 : record.kind === '模拟题' ? 1 : 2;
-  const group = hash(record.orbitGroup);
-  const spread = hash(`distance:${record.id}`);
+  const physical=physicalBodies[subjectOrbits.get(record.subject)];
+  const group = hash(`lane:${record.orbitGroup}`);
+  const spread = lane ? 0 : hash(`distance:${record.id}`)-.5;
+  const radiusInRadii=(rings ? 2.92 : 2.45)+band*.89+group*.56+spread*.105;
+  const year=Number(record.year)||0;
+  const number=Number(record.textNumber)||'一二三四五六七八九十'.indexOf(record.volume?.at(-1))+1;
+  const order=number>0 ? number*.104 : year>0 ? (year % 31)*.031 : hash(`phase:${record.id}`);
   return {
-    radius: parentRadius * ((rings ? 2.52 : 1.62) + band * .48 + group * .3 + spread * .58),
-    phase: (group + (hash(`phase:${record.id}`) - .5) * .72) * Math.PI * 2,
-    tilt: (group - .5) * 1.3 + (hash(`inclination:${record.id}`) - .5) * .66,
-    size: .16 + hash(`size:${record.id}`) * .12,
-    spin: .15 + hash(`spin:${record.id}`) * .32,
-    shape: Math.floor(hash(`stone:${record.id}`) * 3),
+    radius: parentRadius*radiusInRadii,
+    phase: (group+order+(hash(`phase:${record.id}`)-.5)*.044)*Math.PI*2,
+    tilt: (physical?.tilt ?? 0)*.55+(group-.5)*.33+spread*.055,
+    node: hash(`node:${record.orbitGroup}`)*Math.PI*2,
+    eccentricity: .014+group*.054+Math.abs(spread)*.02,
+    periodDays: satellitePeriod(physical?.gravity ?? 398600.44,(physical?.radiusKm ?? 6378.137)*radiusInRadii),
+    size: learningRecord(record) ? .15 : .106+hash(`size:${record.id}`)*.108,
+    shape: learningRecord(record) ? 3 : Math.floor(hash(`stone:${record.id}`)*3),
   };
 }

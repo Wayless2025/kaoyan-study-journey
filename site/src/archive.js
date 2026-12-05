@@ -1,5 +1,5 @@
 import {el, link, score, daysBetween} from './dom.js';
-import { matches, subjectOrbits } from './records.js';
+import { learningRecord, matches, subjectOrbits } from './records.js';
 
 const tabs=[['practice','练习原图'],['scores','成绩曲线'],['trail','打卡轨迹'],['logs','航行日志']];
 
@@ -22,6 +22,26 @@ function addRow(container,cells) {
   }
 }
 function milestoneDate(date) { return date.slice(5); }
+
+function archiveTitle(record) {
+  if (record.score==null) return record.title;
+  const suffix=[record.scoreExpression,record.max==null ? '' : score(record),`${record.score}分`].filter(Boolean);
+  const match=suffix.find((text)=>record.title.endsWith(text));
+  return match ? record.title.slice(0,-match.length).trim() || record.title : record.title;
+}
+
+function facts(record) {
+  const evidence=el('dl','','record-facts');
+  const values=[
+    ['类型',record.kind],['系列',record.orbitGroup],['作答日期',record.examDate || '未记录'],
+    ['公开日期',record.date || '未记录'],['用时',record.time==null ? '未记录' : `${record.time} 分钟`],
+  ];
+  if(record.scoreExpression && record.max!=null) values.push(['适用满分',String(record.max)],['原标题计分',record.scoreExpression]);
+  for(const [term,value] of values) {
+    const row=el('div');row.append(el('dt',term),el('dd',value));evidence.append(row);
+  }
+  return evidence;
+}
 
 function drawChart(canvas, entries) {
   const width=canvas.clientWidth;
@@ -77,11 +97,12 @@ export class Archive {
     this.onRecord=onRecord;
   }
 
-  show() {
+  show(view='browse') {
+    this.dialog.dataset.view=view;
     if(!this.dialog.open){
       this.dialog.showModal();
-      this.onVisibility(true);
     }
+    this.onVisibility(true,view==='work');
     this.dialog.scrollTop=0;
   }
 
@@ -94,14 +115,17 @@ export class Archive {
   }
 
   openRecord(record) {
-    this.show();
+    this.show('work');
     this.chartObserver?.disconnect();
     this.subject=record.subject;
-    this.heading.textContent=record.title;
+    this.heading.textContent=archiveTitle(record);
+    document.getElementById('archive-type').textContent=`${record.subject} / ${record.kind}`;
     for(const button of this.nav.children) button.setAttribute('aria-pressed','false');
-    const item=this.practiceItem(record);
-    this.content.replaceChildren(item);
-    item.open=true;
+    const plate=el('section','','record-plate');
+    const grade=el('p',record.score==null ? (learningRecord(record) ? '学习记录' : '成绩未记录') : score(record),'plate-score');
+    plate.append(grade,facts(record),this.recordTools(record),this.gallery(record,true));
+    if(record.notes) plate.append(el('p',record.notes,'entry-prose'));
+    this.content.replaceChildren(plate);
     const related=this.store.practices.filter((candidate)=>candidate.id!==record.id
       && candidate.subject===record.subject && candidate.orbitGroup===record.orbitGroup).slice(0,4);
     if (related.length) {
@@ -122,6 +146,7 @@ export class Archive {
     this.show();
     this.chartObserver?.disconnect();
     this.heading.textContent='初试任务';
+    document.getElementById('archive-type').textContent='航行终点';
     for(const button of this.nav.children) button.setAttribute('aria-pressed','false');
     const {examDate,schedule,results}=this.store.mission;
     this.content.replaceChildren(el('p',`初试首日 ${examDate}`),link('教育部考试安排',schedule));
@@ -137,7 +162,9 @@ export class Archive {
     this.chartObserver?.disconnect();
     this.active=tab;
     this.limit=18;
-    this.heading.textContent=tabs.find(([id])=>id===tab)[1];
+    if(this.dialog.dataset.view==='work') this.show();
+    this.heading.textContent=tab==='practice' && this.subject!=='全部' ? `${this.subject} · 作品档案` : tabs.find(([id])=>id===tab)[1];
+    document.getElementById('archive-type').textContent='任务档案';
     for(const button of this.nav.children){
       button.setAttribute('aria-pressed',String(button.dataset.tab===tab));
     }
@@ -158,7 +185,9 @@ export class Archive {
   }
 
   practices() {
-    const controls=el('div','','form-row');
+    const controls=el('div','','archive-query');
+    const filters=el('details','','archive-filters');
+    const filterRow=el('div','','form-row');
     const subjects=this.subjectSelect();
     const kinds=el('select');kinds.setAttribute('aria-label','练习类型');
     const kindOptions=[...new Set(this.store.practices.map(({kind})=>kind))];
@@ -174,9 +203,11 @@ export class Archive {
     const date=el('input'); date.type='date';date.setAttribute('aria-label','考试或归档日期');
     const minimum=el('input'); minimum.type='number';minimum.step='any';minimum.placeholder='最低原始分';
     minimum.setAttribute('aria-label','最低原始分');
-    controls.append(subjects,kinds,reading,series,year,date,minimum,search);
+    filterRow.append(kinds,reading,series,year,date,minimum);
+    filters.append(el('summary','筛选条件'),filterRow);
+    controls.append(search,subjects,filters);
     date.value=this.filters?.date || '';
-    const results=el('div');
+    const results=el('div','','folio');
     const count=el('p','','metadata'); count.setAttribute('aria-live','polite');
     const more=el('button','查看更多','small-button');more.type='button';
     this.content.append(controls,count,results,more);
@@ -210,29 +241,55 @@ export class Archive {
   }
 
   practiceItem(record) {
-    const details=el('details');
-    const headline=el('span',record.title,'record-title');
+    const row=el('article','','folio-row');
+    const details=el('details','','folio-entry');
     const summary=el('summary');
-    summary.append(headline,document.createTextNode(` · ${score(record)}`));
-    const meta=el('p',
-      [record.subject,record.orbitGroup,record.year ? `${record.year} 年卷` : '',record.volume,
-        `作答日 ${record.examDate||'未记录'}`,`发布日 ${record.date||'未记录'}`,
-        record.time!=null ? `用时 ${record.time} 分钟` : '用时未记录',`${record.images.length} 张图`].filter(Boolean).join(' · '),
-      'metadata',
-    );
+    const cover=el('span','','folio-cover');
+    const preview=record.images.find(({available})=>available!==false);
+    if(preview) {
+      const image=new Image();
+      image.alt='';image.loading='lazy';image.decoding='async';image.src=preview.src;
+      image.addEventListener('error',()=>image.remove(),{once:true});
+      cover.append(image);
+    }
+    const identity=el('span','','folio-identity');
+    const description=[record.subject,record.orbitGroup,record.examDate ? `作答 ${record.examDate}` : record.date ? `发布 ${record.date}` : '',
+      record.time==null ? '' : `${record.time} 分钟`];
+    identity.append(el('strong',archiveTitle(record),'record-title'),el('small',description.filter(Boolean).join(' · '),'metadata'));
+    const grade=el('span',record.score==null ? (learningRecord(record) ? '学习记录' : '—') : score(record),'folio-score');
+    summary.append(cover,identity,grade);
+    const body=el('div','','folio-body');
+    body.append(facts(record),this.recordTools(record,false));
+    details.append(summary,body);
+    if(record.notes) body.append(el('p',record.notes,'entry-prose'));
+    details.addEventListener('toggle',()=>{
+      if(details.open&&!body.querySelector('.images')) body.append(this.gallery(record));
+    });
+    row.append(details);
+    if(subjectOrbits.has(record.subject)) {
+      const locate=el('button','定位','folio-pin quiet');
+      locate.type='button';
+      locate.setAttribute('aria-label',`定位 ${archiveTitle(record)} 的天体`);
+      locate.onclick=()=>{this.dialog.close();this.onLocate(record);};
+      row.append(locate);
+    }
+    return row;
+  }
+
+  recordTools(record, allowLocate=true) {
     const tools=el('div','','archive-tools');
     tools.append(link('原图目录',record.folder));
     if(record.source) tools.append(link('抖音原作品',record.source));
-    if(subjectOrbits.has(record.subject)) {
+    if(allowLocate&&subjectOrbits.has(record.subject)) {
       const locate=el('button','定位考试天体','quiet'); locate.type='button';
       locate.onclick=()=>{this.dialog.close();this.onLocate(record);};
       tools.append(locate);
     }
-    details.append(summary,meta,tools);
-    if(record.notes) details.append(el('p',record.notes,'entry-prose'));
-    details.addEventListener('toggle',()=>{
-      if(!details.open || details.querySelector('.images'))return;
-      const wrapper=el('div','','images');
+    return tools;
+  }
+
+  gallery(record, priority=false) {
+    const wrapper=el('div','','images');
       for(const [index,photo] of record.images.entries()) {
         if (photo.available===false) {
           wrapper.append(link(`图片 ${index+1} 暂缺 · 查看归档`,record.folder));
@@ -240,13 +297,12 @@ export class Archive {
         }
         const anchor=link('',photo.link);
         const image=el('img');
-        image.src=photo.src;image.alt=`${record.title} 第 ${index+1} 张`;image.loading='lazy';image.decoding='async';
+        image.loading=priority&&index===0 ? 'eager' : 'lazy';
+        image.decoding='async';image.src=photo.src;image.alt=`${record.title} 第 ${index+1} 张`;
         image.addEventListener('error',()=>anchor.replaceChildren(document.createTextNode(`原图 ${index+1} 暂不可用，打开归档`)),{once:true});
         anchor.append(image);wrapper.append(anchor);
       }
-      details.append(wrapper);
-    });
-    return details;
+    return wrapper;
   }
 
   scores() {

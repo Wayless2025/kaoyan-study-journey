@@ -1,0 +1,132 @@
+// NASA/JPL Table 1, 1800–2050. a in AU, angles in degrees, rates per Julian century.
+const elements = {
+  math: [[.38709927,.20563593,7.00497902,252.25032350,77.45779628,48.33076593],
+    [.00000037,.00001906,-.00594749,149472.67411175,.16047689,-.12534081]],
+  english: [[1.00000261,.01671123,-.00001531,100.46457166,102.93768193,0],
+    [.00000562,-.00004392,-.01294668,35999.37244981,.32327364,0]],
+  politics: [[1.52371034,.09339410,1.84969142,-4.55343205,-23.94362959,49.55953891],
+    [.00001847,.00007882,-.00813131,19140.30268499,.44441088,-.29257343]],
+  computing: [[9.53667594,.05386179,2.48599187,49.95424423,92.59887831,113.66242448],
+    [-.00125060,-.00050991,.00193609,1222.49362201,-.41897216,-.28867794]],
+};
+
+const J2000 = Date.UTC(2000,0,1,12);
+const degree = Math.PI / 180;
+export const obliquity = 23.4392911*degree;
+export const astronomicalUnitKm = 149597870.7;
+export const chartUnitsPerAU = 14.6;
+const tau = 2 * Math.PI;
+const wrap = (angle) => angle - tau * Math.floor((angle + Math.PI) / tau);
+// Noon in Beijing is 04:00 UTC. The fixed conversion is valid for the
+// 2026–2028 reference series at the currently known UTC leap-second offset.
+export const orbitDay = (date) => (Date.parse(date + 'T04:00:00Z') - J2000 + 69184) / 86400000;
+
+export const physicalBodies = {
+  math: { radiusKm:2439.4, gravity:22031.87, tilt:.034 * degree, displayAxis:26 },
+  english: { radiusKm:6378.137, gravity:398600.44, tilt:23.439 * degree, displayAxis:51 },
+  politics: { radiusKm:3396.19, gravity:42828.38, tilt:25.19 * degree, displayAxis:75 },
+  computing: { radiusKm:60268, gravity:37931207.8, tilt:26.73 * degree, displayAxis:139 },
+};
+
+// Principal IAU orientation terms as published in the NAIF PCK00011 kernel.
+// Right ascension and declination drift per century, prime meridian per day.
+const orientation = {
+  exam: [286.13,0,63.87,0,84.176,14.18440],
+  math: [281.0103,-.0328,61.4155,-.0049,329.5988,6.1385108],
+  english: [0,-.641,90,-.557,190.147,360.9856235],
+  politics: [317.269202,-.10927547,54.432516,-.05827105,176.049863,350.891982443297],
+  computing: [40.589,-.036,83.537,-.004,38.90,810.7939024],
+};
+
+export function rotationAngles(id, days) {
+  const [ra,dRa,dec,dDec,W,dW]=orientation[id];
+  const century=days/36525;
+  return [(ra+dRa*century)*degree,(dec+dDec*century)*degree,wrap((W+dW*days)*degree)];
+}
+
+export function eccentricAnomaly(mean, eccentricity) {
+  const normalized = wrap(mean);
+  let anomaly = normalized;
+  for (let i=0;i<8;i++) {
+    const change = (anomaly - eccentricity * Math.sin(anomaly) - normalized) / (1 - eccentricity * Math.cos(anomaly));
+    anomaly -= change;
+    if (Math.abs(change) < 1e-12) break;
+  }
+  return anomaly;
+}
+
+export function heliocentric(id, days, meanOverride, target = {}) {
+  const [base,rate] = elements[id];
+  const century = days / 36525;
+  const a = base[0] + rate[0]*century;
+  const e = base[1] + rate[1]*century;
+  const inclination = (base[2]+rate[2]*century)*degree;
+  const longitude = (base[3]+rate[3]*century)*degree;
+  const perihelion = (base[4]+rate[4]*century)*degree;
+  const node = (base[5]+rate[5]*century)*degree;
+  const E = eccentricAnomaly(meanOverride ?? longitude-perihelion,e);
+  const x = a*(Math.cos(E)-e), y = a*Math.sqrt(1-e*e)*Math.sin(E);
+  const argument = perihelion-node;
+  const along = x*Math.cos(argument)-y*Math.sin(argument);
+  const across = x*Math.sin(argument)+y*Math.cos(argument);
+  target.x = along*Math.cos(node)-across*Math.cos(inclination)*Math.sin(node);
+  target.y = across*Math.sin(inclination);
+  target.z = -(along*Math.sin(node)+across*Math.cos(inclination)*Math.cos(node));
+  target.semiMajorAU = a;
+  return target;
+}
+
+export function sampledOrbit(series, id, days, target = {}) {
+  const interval=series.step;
+  const steps=(days-series.start)/interval;
+  const start=Math.floor(steps);
+  const rows=series[id];
+  if(start<0 || start>=rows.length-1) return null;
+  const [a,b]=[rows[start],rows[start+1]];
+  const t=steps-start;
+  const power2=t*t, power3=power2*t;
+  let coordinate;
+  if(start>=2 && start+3<rows.length) {
+    const weight=power3*(10+t*(-15+6*t));
+    const leftVelocity=(t+power3*(-6+t*(8-3*t)))*interval;
+    const rightVelocity=power3*(-4+t*(7-3*t))*interval;
+    const leftAcceleration=.5*power2*(1-t)**3*interval**2;
+    const rightAcceleration=.5*power3*(1-t)**2*interval**2;
+    const acceleration=(sample,axis)=>{
+      const column=axis+3;
+      return (-rows[sample+2][column]+8*rows[sample+1][column]-8*rows[sample-1][column]+rows[sample-2][column])/(12*interval);
+    };
+    coordinate=(i)=>a[i]+(b[i]-a[i])*weight+a[i+3]*leftVelocity+b[i+3]*rightVelocity
+      +acceleration(start,i)*leftAcceleration+acceleration(start+1,i)*rightAcceleration;
+  } else {
+    const weight=power2*(3-2*t);
+    const left=t*(1-t)*(1-t)*interval;
+    const right=power2*(t-1)*interval;
+    coordinate=(i)=>a[i]+(b[i]-a[i])*weight+a[i+3]*left+b[i+3]*right;
+  }
+  target.x=coordinate(0);
+  target.y=coordinate(2);
+  target.z=-coordinate(1);
+  target.semiMajorAU=elements[id][0][0]+elements[id][1][0]*days/36525;
+  return target;
+}
+
+export function satellitePeriod(gravity, radiusKm) {
+  return tau * Math.sqrt(radiusKm ** 3 / gravity) / 86400;
+}
+
+export function eclipseLight(separation, angularPlanet, angularSun) {
+  const partial=Math.max(0,Math.min(1,(separation-angularPlanet+angularSun)/(angularSun*2)));
+  return partial*partial*(3-2*partial);
+}
+
+export function moonPosition(orbit, elapsedDays, target) {
+  const E=eccentricAnomaly(orbit.phase+tau*elapsedDays/orbit.periodDays,orbit.eccentricity);
+  const x=orbit.radius*(Math.cos(E)-orbit.eccentricity);
+  const z=orbit.radius*Math.sin(E)*Math.sqrt(1-orbit.eccentricity**2);
+  const rotated=z*Math.cos(orbit.tilt);
+  target.x=x*Math.cos(orbit.node)-rotated*Math.sin(orbit.node);
+  target.y=z*Math.sin(orbit.tilt);
+  target.z=-(x*Math.sin(orbit.node)+rotated*Math.cos(orbit.node));
+  return target;
+}

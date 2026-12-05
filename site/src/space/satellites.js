@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { orbitFor, subjectOrbits, workDate, workTarget } from '../records.js';
+import { astronomicalUnitKm, eclipseLight, moonPosition } from './ephemeris.js';
 
-const palette = [0x9fa9b2,0xc6ad96,0x878480];
-const spinAxis = new THREE.Vector3(.4,.85,.31).normalize();
+const palette = [0xabb0b5,0xc4d0db,0x83817b,0xc1b5a1];
+const spinAxis = new THREE.Vector3(0,1,0);
+const pointColors=palette.map((color)=>new THREE.Color(color).lerp(new THREE.Color(0xffffff),.20));
+const lowerScore=new THREE.Color('#5491c4');
+const upperScore=new THREE.Color('#efc284');
+const naturalColor=new THREE.Color(0xffffff);
 
 function stone(shape, close=false) {
-  const geometry = close ? new THREE.SphereGeometry(1,112,64) : new THREE.IcosahedronGeometry(1,1);
+  const geometry = close ? new THREE.SphereGeometry(1,112,64) : new THREE.SphereGeometry(1,18,12);
   const positions = geometry.attributes.position;
   const dust = new THREE.Color();
   const colors = [];
@@ -15,8 +20,10 @@ function stone(shape, close=false) {
     const crater=Math.max(0,1-Math.hypot(x-.37,y+.36,z-.8)*2.4);
     const basin=Math.max(0,1-Math.hypot(x+.7,y-.65,z+.28)*3.7);
     const gravel=Math.sin(23*x+21*y)*Math.cos(19*z-13*y);
-    const height=1+.068*ridge+.019*gravel-.18*crater*crater-.14*basin*basin;
-    positions.setXYZ(i,x*height*(1.09+shape*.07),y*height,z*height*(1-shape*.08));
+    const rim=Math.exp(-Math.pow((Math.hypot(x-.37,y+.36,z-.8)-.34)*18,2));
+    const rough=shape===1 ? .48 : shape===2 ? 1.3 : .7;
+    const height=1+rough*(.052*ridge+.012*gravel)-.22*crater*crater-.16*basin*basin+.023*rim;
+    positions.setXYZ(i,x*height*(shape===2 ? 1.22 : 1.045),y*height,z*height*(shape===2 ? .82 : 1.01));
     dust.setScalar(.74+.18*ridge+.045*gravel-.18*crater-.14*basin);
     colors.push(dust.r,dust.g,dust.b);
   }
@@ -54,13 +61,15 @@ export function createSatellites(world, planets, records, textures, redraw) {
     if(loaded.has(index)) return;
     loaded.add(index);
     const material=closeMaterials[index];
-    textures.get(index===2 ? 'mars' : 'mercury').then((map)=>{
+    textures.get(['moon-lroc','enceladus','mercury','moon-lroc'][index]).then((map)=>{
       material.map=map;material.needsUpdate=true;redraw();
     }).catch(()=>{});
   }
   const dummy=new THREE.Object3D();
   const marker=new THREE.Sphere();
   const hitPoint=new THREE.Vector3();
+  const solarDirection=new THREE.Vector3();
+  const planetDirection=new THREE.Vector3();
 
   for (const [subject,id] of subjectOrbits) {
     const parent=planets.get(id);
@@ -73,75 +82,108 @@ export function createSatellites(world, planets, records, textures, redraw) {
       const matching=entries.filter((body)=>body.orbit.shape===shape);
       const display=new THREE.InstancedMesh(far[shape],material,matching.length);
       display.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if(matching.length) display.setColorAt(matching.length-1,naturalColor);
       display.frustumCulled=false;
       world.add(display);
       return {display, matching, shape};
     });
-    clusters.set(id,{entries,meshes});
+    const glowGeometry=new THREE.BufferGeometry();
+    glowGeometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(entries.length*3),3));
+    glowGeometry.setAttribute('color',new THREE.BufferAttribute(new Float32Array(entries.length*3),3));
+    const dots=new THREE.Points(glowGeometry,new THREE.PointsMaterial({size:1.5,sizeAttenuation:false,vertexColors:true,transparent:true,opacity:.87,depthWrite:false}));
+    dots.frustumCulled=false;
+    world.add(dots);
+    const lanes=new Map();
+    for (const body of entries) {
+      if (lanes.has(body.record.orbitGroup)) continue;
+      const orbit=orbitFor(body.record,parent.entry.radius,parent.entry.rings,true);
+      const points=Array.from({length:101},(_,i)=>moonPosition({...orbit,phase:0},orbit.periodDays*i/100,new THREE.Vector3()));
+      const lane=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicMaterial({color:0x98b1cf,transparent:true,opacity:.09,depthWrite:false}));
+      lane.visible=false;
+      lanes.set(body.record.orbitGroup,lane);
+      world.add(lane);
+    }
+    clusters.set(id,{entries,meshes,dots,lanes});
   }
 
   let date='', group='', visibleCount=0;
   let eligible=null;
-  const bandPoints=new Float32Array(65*3);
-  const bandGeometry=new THREE.BufferGeometry();
-  bandGeometry.setAttribute('position',new THREE.BufferAttribute(bandPoints,3));
-  const band=new THREE.Line(bandGeometry,new THREE.LineBasicMaterial({color:0xacc3da,transparent:true,opacity:.32}));
-  band.frustumCulled=false;
-  world.add(band);
+  let comparable;
+  const tint=new THREE.Color();
+  const closeTint=closeMaterials.map(({color})=>color.clone());
+  let observing=null;
+
+  function daylight(body, starRadius) {
+    const {parent,position}=body;
+    planetDirection.copy(parent.position).sub(position);
+    const size=Math.asin(Math.min(.99,parent.entry.radius/planetDirection.length()));
+    const angular=planetDirection.angleTo(solarDirection);
+    return eclipseLight(angular,size,starRadius);
+  }
 
   function draw(time, active, show) {
     const selected=bodies.get(active);
+    observing=selected;
     visibleCount=0;
     focus.visible=Boolean(selected) && show;
-    band.visible=false;
-    for (const [id,{meshes}] of clusters) {
+    for (const [id,{entries,meshes,dots,lanes,starRadius}] of clusters) {
       const close=id===active || selected?.parent.entry.id===id;
+      const distant=active==='map' || !close;
+      if(!distant) solarDirection.copy(origin).sub(planets.get(id).position).normalize();
+      let pointCount=0;
       for (const {display,matching,shape} of meshes) {
         let count=0;
         for (const body of matching) {
           const {orbit,parent}=body;
-          const angle=orbit.phase+time*(.0035+orbit.spin*.012);
-          const across=Math.sin(angle)*orbit.radius;
-          body.position.set(Math.cos(angle)*orbit.radius, across*Math.sin(orbit.tilt), across*Math.cos(orbit.tilt)*.84).add(parent.position);
+          moonPosition(orbit,time,body.position).add(parent.position);
           body.visible=show && (!date || (body.date && body.date<=date)) && (body===selected || !close ||
             ((!group || body.record.orbitGroup===group) && (!eligible || eligible.has(body.record.id))));
           if (!body.visible) continue;
           visibleCount++;
-          const rotation=time*orbit.spin+orbit.phase;
+          const rated=comparable && comparable===body.record.group && body.record.max && body.record.score!=null;
+          if(rated) tint.copy(lowerScore).lerp(upperScore,THREE.MathUtils.clamp(body.record.score/body.record.max,0,1));
+          const rotation=-(time/orbit.periodDays*Math.PI*2+orbit.phase);
+          const lightFraction=distant ? 1 : daylight(body,starRadius);
           if (body===selected) {
             loadClose(shape);
             focus.geometry=near[shape];
             focus.material=closeMaterials[shape];
+            focus.material.color.copy(closeTint[shape]).multiplyScalar(.23+.77*lightFraction);
             focus.position.copy(body.position);
             focus.quaternion.setFromAxisAngle(spinAxis,rotation);
             focus.scale.setScalar(orbit.size);
+            continue;
+          }
+          if (distant) {
+            dots.geometry.attributes.position.setXYZ(pointCount,body.position.x,body.position.y,body.position.z);
+            if(!rated) tint.copy(pointColors[shape]);
+            dots.geometry.attributes.color.setXYZ(pointCount++,tint.r,tint.g,tint.b);
             continue;
           }
           dummy.position.copy(body.position);
           dummy.quaternion.setFromAxisAngle(spinAxis,rotation);
           dummy.scale.setScalar(orbit.size * (close ? 1 : 1.24));
           dummy.updateMatrix();
+          if(!rated) tint.copy(naturalColor);
+          display.setColorAt(count,tint.multiplyScalar(.24+.76*lightFraction));
           display.setMatrixAt(count++,dummy.matrix);
         }
         display.visible=count>0;
         display.count=count;
-        if (count) display.instanceMatrix.needsUpdate=true;
+        if (count) {display.instanceMatrix.needsUpdate=true;display.instanceColor.needsUpdate=true;}
       }
-      if (id===active && group) {
-        const selectedGroup=clusters.get(id).entries.filter((body)=>body.record.orbitGroup===group);
-        if (selectedGroup.some((body)=>body.visible)) {
-          const radius=selectedGroup.reduce((total,body)=>total+body.orbit.radius,0)/selectedGroup.length;
-          const tilt=selectedGroup.reduce((total,body)=>total+body.orbit.tilt,0)/selectedGroup.length;
-          const center=selectedGroup[0].parent.position;
-          for(let index=0;index<65;index++) {
-            const angle=index*Math.PI/32;
-            const depth=Math.sin(angle)*radius;
-            bandGeometry.attributes.position.setXYZ(index,center.x+Math.cos(angle)*radius,
-              center.y+depth*Math.sin(tilt),center.z+depth*Math.cos(tilt)*.84);
-          }
-          bandGeometry.attributes.position.needsUpdate=true;
-          band.visible=true;
-        }
+      dots.visible=pointCount>0;
+      dots.geometry.setDrawRange(0,pointCount);
+      if(pointCount) {
+        dots.geometry.attributes.position.needsUpdate=true;
+        dots.geometry.attributes.color.needsUpdate=true;
+      }
+      for (const [name,line] of lanes) {
+        line.visible=id===active && show && entries.some((body)=>body.date && (!date || body.date<=date) && body.record.orbitGroup===name);
+        if(!line.visible) continue;
+        line.position.copy(planets.get(id).position);
+        line.material.opacity=group===name ? .44 : group ? .035 : .095;
       }
     }
   }
@@ -160,18 +202,27 @@ export function createSatellites(world, planets, records, textures, redraw) {
 
   draw(0,'home',false);
   return {bodies, draw, pick,
-    lightNear(camera) {
-      relayLight.intensity=focus.visible ? .76 : 0;
-      if(focus.visible) relayLight.position.copy(camera.position).add(new THREE.Vector3(-.6,.8,.5));
+    starDistances(distances) {
+      for(const [id,cluster] of clusters) {
+        cluster.starRadius=Math.asin(695700/(distances.get(id)*astronomicalUnitKm));
+      }
+    },
+    lightNear() {
+      relayLight.intensity=focus.visible ? .54 : 0;
+      if(focus.visible && observing) relayLight.position.copy(observing.parent.position);
     },
     filter(cutoff, series, ids) { date=cutoff; group=series; eligible=ids; },
+    scoreGroup(group) {comparable=group;},
     count() {return visibleCount;},
     dispose() {
-      for (const {meshes} of clusters.values()) for (const {display} of meshes) {
-        world.remove(display); display.dispose();
+      for (const {meshes,dots,lanes} of clusters.values()) {
+        for (const {display} of meshes) { world.remove(display); display.dispose(); }
+        for (const item of [dots,...lanes.values()]) {
+          world.remove(item);item.geometry.dispose();item.material.dispose();
+        }
       }
-      world.remove(focus,light,ambient,relayLight,band);
-      for (const asset of [...near,...far,...materials,...closeMaterials,bandGeometry,band.material]) asset.dispose();
+      world.remove(focus,light,ambient,relayLight);
+      for (const asset of [...near,...far,...materials,...closeMaterials]) asset.dispose();
     },
   };
 }

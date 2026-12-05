@@ -29,11 +29,11 @@
     </header>
 
     <section class="hero" id="hero" aria-labelledby="title">
-      <p class="eyebrow"><span class="signal" aria-hidden="true"></span>2027 考研计划</p>
-      <h1 id="title">ODYSSEY<span>11408</span></h1>
-      <p class="lede">一个不断生长的考研宇宙。</p>
+      <p class="eyebrow">11408 <span aria-hidden="true">/</span> 2027 考研</p>
+      <h1 id="title">ODYSSEY</h1>
+      <p class="lede">一段考研历程，沿轨道展开。</p>
       <div class="hero-actions">
-        <button class="primary" type="button" data-flight="map">启航 <span aria-hidden="true">✦</span></button>
+        <button class="launch" type="button" data-flight="map">启航 <span aria-hidden="true">↗</span></button>
         <button class="text-action" type="button" data-records="practice">直接查看学习记录</button>
       </div>
     </section>
@@ -41,6 +41,7 @@
     <section class="chart-copy" id="chart-copy" aria-labelledby="chart-title" hidden>
       <h2 id="chart-title" class="eyebrow">11408 星图</h2>
       <p id="chart-count"></p>
+      <p id="map-scale" class="map-scale">JPL 行星星历 · 观测比例</p>
     </section>
 
     <section class="brief" id="brief" aria-labelledby="brief-title" hidden>
@@ -70,6 +71,12 @@
     <div class="transition-actions">
       <button type="button" class="text-action" id="skip-flight" hidden>跳过航行</button>
       <button type="button" class="text-action" id="reset-view" hidden>恢复总览</button>
+      <button type="button" class="text-action" id="scale-view" aria-pressed="false" hidden>等比例</button>
+    </div>
+
+    <div id="observation" class="observation" hidden>
+      <button id="score-view" type="button" class="quiet" aria-pressed="false">成绩观测</button>
+      <p id="score-key" class="score-key" hidden></p>
     </div>
 
     <footer class="telemetry">
@@ -88,7 +95,7 @@
   <dialog id="archive" class="archive" aria-labelledby="archive-title">
     <div class="archive-shell">
       <header class="archive-header">
-        <div><p class="eyebrow">ODYSSEY · 11408</p><h2 id="archive-title" tabindex="-1">任务档案</h2></div>
+        <div><p id="archive-type" class="eyebrow">任务档案</p><h2 id="archive-title" tabindex="-1">任务档案</h2></div>
         <button type="button" class="close" id="close-archive" aria-label="关闭档案">关闭</button>
       </header>
       <nav class="archive-tabs" id="archive-tabs" aria-label="档案分类"></nav>

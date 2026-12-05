@@ -5,14 +5,40 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { buildData } from './data.mjs';
 import { orbitFor, subjectOrbits, workDate, workTarget } from '../src/records.js';
+import { astronomicalUnitKm, eccentricAnomaly, eclipseLight, moonPosition, orbitDay, sampledOrbit } from '../src/space/ephemeris.js';
 
 const root=resolve(fileURLToPath(new URL('../..',import.meta.url)));
 const original=await buildData(root);
+const vectors=JSON.parse(await readFile(join(root,'site','src','space','ephemeris-vectors.json'),'utf8'));
+const date=orbitDay('2026-12-19');
+const mercury=sampledOrbit(vectors,'math',date);
+// Independent Horizons request at 2026-12-19 12:00 UTC+8, planet center and AU.
+const [x,y,z]=[-.2095860003097061,-.4125634739745198,-.01449404373181718];
+assert.ok(Math.hypot(mercury.x-x,-mercury.z-y,mercury.y-z)*astronomicalUnitKm<.15);
+assert.equal(sampledOrbit(vectors,'math',vectors.start-4),null);
+for (const eccentricity of [.015,.082,.2056]) {
+  const mean=.96;
+  const E=eccentricAnomaly(mean,eccentricity);
+  assert.ok(Math.abs(E-eccentricity*Math.sin(E)-mean)<1e-11);
+}
+assert.equal(eclipseLight(0,.3,.005),0);
+assert.equal(eclipseLight(.9,.3,.005),1);
+assert.ok(Math.abs(eclipseLight(.3,.3,.005)-.5)<1e-11);
+const adjusted=original.practices.filter(({scoreExpression})=>scoreExpression==='145-5');
+assert.ok(adjusted.length>0 && adjusted.every(({score,max})=>score===140 && max===145));
+const sprint=original.practices.find(({title})=>title==='开始冲刺');
+assert.equal(sprint?.kind,'学习记录');
+assert.equal(sprint?.score,null);
 const originalOrbits=new Map();
 const toOrbit=(record)=>orbitFor(record,record.subject==='408' ? 4.8 : 3,record.subject==='408');
 for (const record of original.practices) {
   if (!subjectOrbits.has(record.subject)) continue;
-  originalOrbits.set(workTarget(record.id),toOrbit(record));
+  const orbit=toOrbit(record);
+  const start=moonPosition(orbit,0,{});
+  const end=moonPosition(orbit,orbit.periodDays,{});
+  assert.ok(Math.hypot(start.x-end.x,start.y-end.y,start.z-end.z)<1e-9);
+  if(record.subject==='408') assert.ok(orbit.radius*(1-orbit.eccentricity)>4.8*2.34);
+  originalOrbits.set(workTarget(record.id),orbit);
 }
 assert.equal(originalOrbits.size,original.practices.filter((record)=>subjectOrbits.has(record.subject)).length);
 

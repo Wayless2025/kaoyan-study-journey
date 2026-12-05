@@ -24,13 +24,13 @@ export class Flight {
 
   get flying() { return Boolean(this.pending); }
 
-  start(destination, onArrival, immediate=false) {
+  start(destination, onArrival, immediate=false, clearance) {
     const span = this.position.distanceTo(destination().position);
-    const duration = immediate ? 0 : clamp(.78+span*.025,.95,2.65);
+    const duration = immediate ? 0 : clamp(1.02+Math.sqrt(span)*.145,1.08,3.35);
     this.pending = {
       destination, onArrival, duration, elapsed:0,
-      start:this.position.clone(), target:this.target.clone(), velocity:this.velocity.clone().clampLength(0,30),
-      offsetX:this.offsetX, offsetY:this.offsetY, lift:Math.min(2.45,span*.051),
+      start:this.position.clone(), target:this.target.clone(), velocity:this.velocity.clone().clampLength(0,40),
+      offsetX:this.offsetX, offsetY:this.offsetY, lift:clearance?.(this.position,destination().position) ?? Math.min(5.4,span*.07),
     };
     if (immediate) this.skip();
   }
@@ -56,12 +56,14 @@ export class Flight {
       flight.elapsed += dt;
       const t = clamp(flight.elapsed/flight.duration,0,1);
       const next = flight.destination();
-      const ease = t*t*(3-2*t);
+      const ease = t*t*t*(t*(t*6-15)+10);
+      const lookTime = clamp(t*1.24,0,1);
+      const lookEase=lookTime*lookTime*(3-2*lookTime);
       this.position.copy(flight.start).lerp(next.position,ease)
         .addScaledVector(flight.velocity,flight.duration * t * (1-t)*(1-t));
-      this.position.y += flight.lift * Math.sin(Math.PI*t)**2;
+      this.position.y += flight.lift * 16*ease*ease*(1-ease)*(1-ease);
       avoid?.(this.position);
-      this.target.copy(flight.target).lerp(next.target,ease);
+      this.target.copy(flight.target).lerp(next.target,lookEase);
       this.offsetX = lerp(flight.offsetX,next.offsetX,ease);
       this.offsetY = lerp(flight.offsetY,next.offsetY,ease);
       if(t===1) {

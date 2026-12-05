@@ -56,7 +56,8 @@ function normalize(record) {
   return {
     id: String(record.id), subject: record.subject || '待分类', kind: record.kind || '待分类',
     title: record.short || record.title, originalTitle: record.title, year: record.year ?? null,
-    volume: record.volume === '—' ? null : record.volume, score: numerator ?? null, max: denominator ?? null,
+    volume: record.volume === '—' ? null : record.volume, textNumber: record.text_number ?? null,
+    score: numerator ?? null, max: denominator ?? null, scoreExpression: record.score_expression ?? null,
     secondPass, part: record.part ?? '', group,
     orbitGroup, date: record.published_at?.slice(0, 10) || '', publishedAt: record.published_at || '',
     examDate: record.exam_date?.slice(0, 10) || '', time: record.minutes ?? null, notes: record.notes ?? null,
