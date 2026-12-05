@@ -43,7 +43,7 @@
 
     <section class="chart-copy" id="chart-copy" aria-labelledby="chart-title" hidden>
       <h2 id="chart-title" class="eyebrow">11408 星图</h2>
-      <p id="chart-count"></p>
+      <p id="chart-count" aria-live="polite"></p>
       <p id="map-scale" class="map-scale">JPL 行星星历 · 观测比例</p>
     </section>
 
@@ -52,7 +52,9 @@
       <h2 id="brief-title"></h2>
       <p id="brief-summary"></p>
       <p id="brief-context" hidden></p>
+      <button type="button" class="quiet" id="brief-recent" hidden></button>
       <button type="button" class="primary" id="brief-records">查看任务档案</button>
+      <button type="button" class="text-action" id="brief-scores" hidden>成绩曲线</button>
       <button type="button" class="text-action" id="back-flight">返回星图</button>
       <button type="button" class="text-action" id="live-view" hidden>观测影像</button>
     </section>
@@ -70,6 +72,7 @@
         <input id="time-range" type="range" aria-label="回放进度" min="0" value="0">
       </div>
       <p id="time-summary" class="metadata" aria-live="polite"></p>
+      <p class="timeline-note">按作答日排列，缺失时使用发布日。播放会跳过空档。</p>
       <div id="time-entries" class="time-entries"></div>
     </section>
     <div class="transition-actions">
@@ -91,6 +94,7 @@
     <details id="observed-orbits" class="observed-orbits" hidden>
       <summary>观测天体</summary>
       <div id="observed-list"></div>
+      <p id="observed-distance-note" hidden></p>
       <button id="mars-site" type="button" class="quiet" aria-pressed="false" hidden>毅力号地面位置</button>
       <p id="mars-site-info" hidden><span></span><span class="mars-coordinates"></span><a href="https://science.nasa.gov/mission/mars-2020-perseverance/location-map/" target="_blank" rel="noopener noreferrer">NASA 行进地图 ↗</a></p>
       <button id="observed-spacing" type="button" class="quiet" aria-pressed="false">真实间距</button>
@@ -153,12 +157,32 @@
   <dialog id="archive" class="archive" aria-labelledby="archive-title">
     <div class="archive-shell">
       <header class="archive-header">
-        <div><p id="archive-type" class="eyebrow">任务档案</p><h2 id="archive-title" tabindex="-1">任务档案</h2></div>
+        <div><button id="archive-back" class="quiet" type="button" hidden>返回检索</button><p id="archive-type" class="eyebrow">任务档案</p><h2 id="archive-title" tabindex="-1">任务档案</h2></div>
         <button type="button" class="close" id="close-archive" aria-label="关闭档案">关闭</button>
       </header>
       <nav class="archive-tabs" id="archive-tabs" aria-label="档案分类"></nav>
       <div id="archive-content" class="archive-content"></div>
     </div>
+  </dialog>
+
+  <dialog id="image-reader" class="image-reader" aria-labelledby="image-reader-title">
+    <header>
+      <div><h2 id="image-reader-title"></h2><p id="image-page" aria-live="polite"></p></div>
+      <button id="image-close" class="quiet" type="button" autofocus>关闭原图</button>
+    </header>
+    <div id="image-viewport" class="image-viewport" tabindex="0" aria-label="原图。放大后可以拖动查看。">
+      <div id="image-stage" class="image-stage"></div>
+      <p id="image-status" role="status"></p>
+      <button id="image-retry" class="quiet" type="button" hidden>重新加载</button>
+    </div>
+    <footer aria-label="原图控制">
+      <button id="image-prev" class="quiet" type="button">上一张</button>
+      <button id="image-next" class="quiet" type="button">下一张</button>
+      <button id="image-out" class="quiet" type="button">缩小</button>
+      <button id="image-fit" class="quiet" type="button">适合窗口</button>
+      <button id="image-in" class="quiet" type="button">放大</button>
+      <a id="image-source" target="_blank" rel="noopener noreferrer">打开原文件</a>
+    </footer>
   </dialog>
   <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
 </body>

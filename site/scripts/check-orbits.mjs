@@ -4,11 +4,20 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { buildData } from './data.mjs';
-import { orbitFor, subjectOrbits, workDate, workTarget } from '../src/records.js';
+import { matches, orbitFor, recordCounts, subjectOrbits, workDate, workTarget } from '../src/records.js';
 import { astronomicalUnitKm, eccentricAnomaly, eclipseLight, moonPosition, orbitDay, physicalBodies, sampledOrbit, satellitePrecession, saturnRingBounds } from '../src/space/ephemeris.js';
 
 const root=resolve(fileURLToPath(new URL('../..',import.meta.url)));
 const original=await buildData(root);
+const undated={subject:'历程',score:null};
+const released={subject:'408',score:0,date:'2026-11-04'};
+const completed={subject:'数学',examDate:'2026-11-05',date:'2026-12-05',score:141};
+assert.deepEqual(recordCounts([undated,released,completed]),{total:3,mapped:2});
+assert.deepEqual(recordCounts([undated,released,completed],'2026-11-04'),{total:1,mapped:1});
+assert.ok(matches(released,{scoreStatus:'scored',minimum:'0',to:'2026-11-04'}));
+assert.ok(matches(completed,{from:'2026-11-05',to:'2026-11-05'}));
+assert.ok(matches(undated,{scoreStatus:'unscored'}));
+assert.ok(!matches(undated,{to:'2026-11-04'}));
 const vectors=JSON.parse(await readFile(join(root,'site','src','space','ephemeris-vectors.json'),'utf8'));
 const date=orbitDay('2026-12-19');
 // Independent Horizons request at 2026-12-19 12:00 UTC+8, planet center and AU.

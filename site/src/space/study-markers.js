@@ -95,7 +95,7 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
       let count=0;
       for(const item of entries) {
         const {record,position}=item;
-        item.visible=visible && (!date || (item.date && item.date<=date)) && (item===selected || !near ||
+        item.visible=visible && (!date || (item.date && item.date<=date)) && (item===selected || (!near && active!=='map') ||
           ((!series || record.orbitGroup===series) && (!eligible || eligible.has(record.id))));
         if(item.visible || item===selected)move(item,time,frame);
         if(!item.visible)continue;

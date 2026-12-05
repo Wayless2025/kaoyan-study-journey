@@ -6,6 +6,18 @@ export const subjectOrbits = new Map([
 
 export const workTarget = (id) => `work/${id}`;
 export const workDate = (record) => record.examDate || record.date || '';
+export const hasWaypoint = (record) => subjectOrbits.has(record.subject);
+
+export function recordCounts(records, cutoff='') {
+  let total=0, mapped=0;
+  for(const record of records) {
+    const date=workDate(record);
+    if(cutoff && (!date || date>cutoff))continue;
+    total++;
+    if(hasWaypoint(record))mapped++;
+  }
+  return {total,mapped};
+}
 
 export const learningRecord = (record) => record.kind==='学习记录' || record.kind==='历程记录';
 
@@ -22,12 +34,16 @@ export function workTitle(record) {
 }
 
 export function matches(record, filters) {
-  const {subject, kind, series, year, date, minimum, term} = filters;
+  const {subject, kind, series, year, date, from, to, scoreStatus, minimum, term} = filters;
+  const day=workDate(record);
   return (!subject || subject === '全部' || record.subject === subject)
     && (!kind || kind === record.kind)
     && (!series || series === record.orbitGroup)
     && (!year || String(record.year) === year)
-    && (!date || date === workDate(record))
+    && (!date || date === day)
+    && (!from || Boolean(day && day>=from))
+    && (!to || Boolean(day && day<=to))
+    && (!scoreStatus || (record.score!=null)===(scoreStatus==='scored'))
     && (minimum === '' || minimum == null || (record.score != null && record.score >= Number(minimum)))
     && (!term || [record.title,record.originalTitle,record.subject,record.kind,record.group,record.orbitGroup,record.date,record.examDate,record.year]
       .join(' ').toLowerCase().includes(term));

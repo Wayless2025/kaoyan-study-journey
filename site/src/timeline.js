@@ -1,5 +1,9 @@
-import { el, score } from './dom.js';
-import { workDate, workTitle } from './records.js';
+import { daysBetween, el, score } from './dom.js';
+import { recordCounts, workDate, workTitle } from './records.js';
+
+function timeFromDay(start,offset) {
+  return new Date(Date.parse(start)+offset*86_400_000).toISOString().slice(0,10);
+}
 
 export class Timeline {
   constructor(store, onSeek, onRecord, onArchive) {
@@ -22,14 +26,15 @@ export class Timeline {
     this.dates=[...this.days.keys()].sort();
     this.start=this.dates[0];
     this.end=this.dates.at(-1);
-    this.range.max=this.dates.length-1;
+    this.range.max=this.start ? daysBetween(this.start,this.end) : 0;
+    this.range.disabled=this.input.disabled=this.play.disabled=!this.start;
     this.input.min=this.start;
     this.input.max=this.end;
     this.onSeek=onSeek;
     this.onRecord=onRecord;
     this.onArchive=onArchive;
     this.records=store.practices;
-    this.range.oninput=()=>this.seek(this.dates[this.range.value]);
+    this.range.oninput=()=>this.seek(timeFromDay(this.start,Number(this.range.value)));
     this.input.onchange=()=>this.seek(this.input.value || this.end);
     this.play.onclick=()=>this.timer ? this.pause() : this.playFromHere();
     document.getElementById('close-timeline').onclick=()=>this.close();
@@ -46,6 +51,10 @@ export class Timeline {
   show() {
     this.panel.hidden=false;
     this.toggle.setAttribute('aria-expanded','true');
+    if(!this.start){
+      this.output.textContent='暂无有日期的学习记录。';
+      return;
+    }
     this.seek(this.date || this.end);
   }
 
@@ -58,16 +67,18 @@ export class Timeline {
 
   seek(date) {
     this.date=date<this.start ? this.start : date>this.end ? this.end : date;
-    const index=this.dates.findLastIndex((day)=>day<=this.date);
-    this.range.value=index;
+    this.range.value=daysBetween(this.start,this.date);
     this.range.setAttribute('aria-valuetext',this.date);
     this.input.value=this.date;
     const activities=this.days.get(this.date) ?? [];
-    const dated=this.records.filter((record)=>workDate(record) && workDate(record)<=this.date).length;
-    this.output.textContent=`${this.date} · 已累积 ${dated} 篇作品 · 当天 ${activities.length} 条记录`;
+    const {total}=recordCounts(this.records,this.date);
+    this.output.textContent=`截至 ${this.date} · 累计 ${total} 条档案记录`;
     this.entries.replaceChildren();
+    if(!activities.length)this.entries.append(el('p','当天没有归档活动。','metadata'));
     for (const activity of activities) {
-      const button=el('button',activity.record ? `${workTitle(activity.record)} · ${score(activity.record)}` : activity.text,'quiet');
+      const record=activity.record;
+      const button=el('button',record ? [workTitle(record),record.score!=null ? score(record) : '',
+        record.examDate ? '作答日' : '发布日'].filter(Boolean).join(' · ') : activity.text,'quiet');
       button.type='button';
       button.onclick=()=>activity.record ? this.onRecord(activity.record) : this.onArchive(activity.type, this.date);
       this.entries.append(button);
@@ -79,7 +90,7 @@ export class Timeline {
     if (this.date===this.end) this.seek(this.start);
     this.play.textContent='暂停';
     this.timer=setInterval(()=>{
-      const next=this.dates[Number(this.range.value)+1];
+      const next=this.dates.find((date)=>date>this.date);
       if (next) this.seek(next);
       else this.pause();
     },420);
