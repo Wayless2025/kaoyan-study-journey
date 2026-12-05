@@ -482,7 +482,9 @@ function ringsMesh(radius, axis, sunlightGain) {
 function starMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader:vertex,
-    uniforms:{atlas:{value:black},clock:{value:0},elapsedDays:{value:0},ready:{value:0}},
+    uniforms:{atlas:{value:black},clock:{value:0},elapsedDays:{value:0},ready:{value:0},
+      disc:{value:black},discReady:{value:0},discRadius:{value:0},discDays:{value:0},
+      discView:{value:new THREE.Vector3()},discRight:{value:new THREE.Vector3()},discUp:{value:new THREE.Vector3()}},
     fragmentShader:`
       varying vec2 tex;
       varying vec3 point;
@@ -491,6 +493,9 @@ function starMaterial() {
       uniform float clock;
       uniform float elapsedDays;
       uniform float ready;
+      uniform sampler2D disc;
+      uniform float discReady,discRadius,discDays;
+      uniform vec3 discView,discRight,discUp;
       void main() {
         float latitude = (tex.y-.5)*3.14159265;
         float height = sin(latitude);
@@ -505,6 +510,15 @@ function starMaterial() {
                          cos(dot(sphere,vec3(18.,23.,16.))-clock*.36))*.0015*width;
         vec3 surface = texture2D(atlas,vec2(longitude,tex.y)+drift).rgb;
         float activity = .18*surface.r+.72*surface.g+.10*surface.b;
+        if(discReady>.5) {
+          float angle=6.2831853*(tex.x-(speed-14.18440)*discDays/360.);
+          vec3 local=vec3(-cos(angle)*width,height,sin(angle)*width);
+          float facing=dot(local,discView);
+          if(facing>.18) {
+            vec2 photoUV=.5+discRadius*vec2(dot(local,discRight),dot(local,discUp));
+            activity=mix(activity,texture2D(disc,photoUV).r*.81,smoothstep(.18,.44,facing));
+          }
+        }
         float emission = mix(.65,.12+1.55*activity,ready);
         float view = max(0.,dot(normalize(cameraPosition-point),normalize(vNormal)));
         float limb = .80+.20*view;
@@ -657,6 +671,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
   async function load(id, high = false) {
     const body = bodies.get(id);
     if(body?.entry.sun) {
+      prepareSolarDisc(body);
       body.solarTexture ??= textures.get('sun-euv').then((texture)=>{
         body.globe.material.uniforms.atlas.value=texture;
         body.globe.material.uniforms.ready.value=1;
@@ -725,16 +740,47 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
       }).catch(()=>{cloudRequest=undefined;});
   }
 
+  function prepareSolarDisc(body) {
+    if(navigator.connection?.saveData)return;
+    body.discRequest ??= fetch('./assets/observation/solar-disc.json',{signal:AbortSignal.timeout(7000)})
+      .then(async (response)=>{
+        if(!response.ok)return;
+        const {captured,radiusFraction}=await response.json();
+        const stamp=Date.parse(captured);
+        const age=Date.now()-stamp;
+        if(!Number.isFinite(age) || age<0 || age>18*3600000 || radiusFraction<=0 || radiusFraction>=.5)return;
+        const texture=await textures.get('sun-aia304',false);
+        const captureDay=(stamp-Date.UTC(2000,0,1,12)+69184)/86400000;
+        const {x,y,z}=ephemerisAt('english',captureDay);
+        const view=new THREE.Vector3(x,y,z).normalize();
+        const pole=new THREE.Vector3(), right=new THREE.Vector3(), up=new THREE.Vector3();
+        const inverse=new THREE.Quaternion();
+        alignSphere(inverse,rotationAngles('exam',captureDay),pole);
+        inverse.invert();
+        right.crossVectors(pole,view).normalize();
+        up.crossVectors(view,right).normalize();
+        const uniforms=body.globe.material.uniforms;
+        uniforms.disc.value=texture;
+        uniforms.discRadius.value=radiusFraction;
+        uniforms.discView.value.copy(view).applyQuaternion(inverse);
+        uniforms.discRight.value.copy(right).applyQuaternion(inverse);
+        uniforms.discUp.value.copy(up).applyQuaternion(inverse);
+        body.solarSnapshot={captureDay,captured,expires:stamp+18*3600000};
+        requestFrame();
+      }).catch(()=>{body.discRequest=undefined;});
+  }
+
   return {
     bodies,
     initial,
     prepareObservedClouds,
-    cloudDate(){return bodies.get('english').cloudDate;},
+    projectionDate(id){return id==='english' ? bodies.get(id).cloudDate : id==='exam' ? bodies.get(id).solarDate : null;},
     pickables: [...bodies.values()].map(({ globe }) => globe),
     load,
-    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useObservedClouds=true) {
+    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useRecentObservations=true) {
       const earth=bodies.get('english');
-      const snapshot=useObservedClouds && cloudSnapshot?.expires>Date.now() ? cloudSnapshot : null;
+      const now=Date.now();
+      const snapshot=useRecentObservations && cloudSnapshot?.expires>now ? cloudSnapshot : null;
       const cloud=snapshot?.texture ?? referenceCloud;
       earth.globe.material.uniforms.cloud.value=cloud;
       earth.clouds.material.uniforms.cloud.value=cloud;
@@ -742,8 +788,13 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
       for (const body of bodies.values()) {
         const {entry,globe,position}=body;
         if(entry.sun) {
-          globe.material.uniforms.clock.value=time;
-          globe.material.uniforms.elapsedDays.value=elapsedDays;
+          const uniforms=globe.material.uniforms;
+          const recent=useRecentObservations && body.solarSnapshot?.expires>now ? body.solarSnapshot : null;
+          uniforms.clock.value=time;
+          uniforms.elapsedDays.value=elapsedDays;
+          uniforms.discReady.value=recent ? 1 : 0;
+          uniforms.discDays.value=recent ? days-recent.captureDay : 0;
+          body.solarDate=recent?.captured ?? null;
           align(body,days,0);
         }
         if(body.station) body.station.rotation.set(.38,time*.047+.96,.24);

@@ -56,6 +56,7 @@ export function connectObservations() {
   const status=document.querySelector('#live-status');
   const image=document.querySelector('#live-image');
   const clouds=document.querySelector('#live-clouds');
+  const solar=document.querySelector('#live-solar');
   const sourceLink=document.querySelector('#live-source');
   const sourcesCache=new Map();
   let backups;
@@ -64,7 +65,7 @@ export function connectObservations() {
   dialog.addEventListener('close',()=>{if(!dialog.open)request++;});
   return {
     has:id=>Boolean(sources[id]),
-    async show(id,cloudDate) {
+    async show(id,projectionDate) {
       const source=sources[id];
       if(!source)return;
       const version=++request;
@@ -73,8 +74,10 @@ export function connectObservations() {
       sourceLink.textContent=source.credit+' ↗';
       image.hidden=true;
       image.removeAttribute('src');
-      clouds.hidden=id!=='english' || !cloudDate;
-      if(!clouds.hidden)clouds.querySelector('span').textContent='三维地球红外云层 · '+beijingTime.format(new Date(cloudDate))+' · 极区采用参考云纹理';
+      clouds.hidden=id!=='english' || !projectionDate;
+      solar.hidden=id!=='exam' || !projectionDate;
+      if(!clouds.hidden)clouds.querySelector('span').textContent='三维地球红外云层 · '+beijingTime.format(new Date(projectionDate))+' · 极区采用参考云纹理';
+      if(!solar.hidden)solar.querySelector('span').textContent='三维太阳向地一侧 · SDO AIA 30.4 nm · '+beijingTime.format(new Date(projectionDate));
       status.textContent=source.description ?? '正在读取最新观测…';
       if(!dialog.open)dialog.showModal();
       if(!source.load)return;

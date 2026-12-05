@@ -216,7 +216,7 @@ function applyState(id) {
   $('observation').hidden=!graphics || !place?.subject;
   $('world-tip').hidden=true;
   $('live-view').hidden=!liveObservations.has(id);
-  $('live-view').onclick=()=>liveObservations.show(id,graphics?.cloudDate());
+  $('live-view').onclick=()=>liveObservations.show(id,graphics?.projectionDate(id));
   $('observed-orbits').open=false;
   renderObserved();
   status.textContent=id==='home' ? '起航点' : id==='map'

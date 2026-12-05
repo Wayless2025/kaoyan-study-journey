@@ -72,7 +72,7 @@ npm run serve
 - 光照使用各行星指向太阳的实际方向。地表、云层与土星环用太阳圆面的可见比例计算直射光。太阳的视半径随日心距离变化，晨昏线上太阳圆面升出地平线的部分也参与计算。[NASA 食相几何说明](https://science.nasa.gov/eclipses/geometry/) · [NASA 技术报告](https://ntrs.nasa.gov/citations/20170003689)
 - 公转时，太阳照明随实际日心距离的平方反比变化。各行星的镜头曝光以本身的轨道半长轴为参考，保留地貌细节与同一行星接近或远离太阳时的变化。[NASA JPL 太阳照明与距离](https://www.jpl.nasa.gov/edu/resources/lesson-plan/calculating-solar-power-in-space/)
 - 土星环用 Cassini UVIS 的径向法向光学厚度计算透光率和环影。视角在向阳面与背阳面之间变换时，着色器分别计算单次反射和透射。径向贴图由 `scripts/build-ring-profile.py` 从四份 PDS 数据表生成，构建时直接读取已保存的 WebP。源数据和配色见 [素材与许可证](素材与许可证.md)。[NASA《The Rings of Saturn》](https://www.nasa.gov/wp-content/uploads/2018/03/rings-of-saturn-2018-review-chapter.pdf)
-- 初试恒星使用历史极紫外全太阳图，差速旋转采用光球多普勒观测给出的纬度模型。[NASA SVS 全太阳图](https://svs.gsfc.nasa.gov/30362) · [Snodgrass 与 Ulrich 的太阳自转研究](https://articles.adsabs.harvard.edu/pdf/1990ApJ...351..309S)
+- 初试恒星优先将 SDO AIA 30.4 nm 的最近观测投到向地一侧。按拍摄时的地球星历方向与太阳极轴配准，观测影像页单独标注投影数据的拍摄时间。背面、历史回放或观测过期时采用历史极紫外全太阳图，差速旋转采用光球多普勒观测的纬度模型。[Helioviewer API](https://api.helioviewer.org/docs/v2/) · [NASA SVS 全太阳图](https://svs.gsfc.nasa.gov/30362) · [Snodgrass 与 Ulrich 的太阳自转研究](https://articles.adsabs.harvard.edu/pdf/1990ApJ...351..309S)
 - 飞抵行星或太阳后，背景行星按相对当前母星的实际距离与半径确定视大小。目标近景采用观测比例，星图的「等比例」保持统一距离换算。远处学科的学习标记随运镜隐去，回到星图后恢复。
 - 火星大气采用可见尘埃的简化高度分布和前向散射近似。逆光时太阳方向附近偏蓝，普通视角以暖色尘埃为主。[NASA 火星彩色日落观测](https://science.nasa.gov/photojournal/color-variations-in-the-sky-at-sunset/) · [火星大气的前向散射测量](https://pmc.ncbi.nlm.nih.gov/articles/PMC12448084/)
 - 水星地表使用 Hapke 反射近似，参数来自 MESSENGER 广角相机 E、D、C 滤波器。在近零相角时呈现颗粒表面的对日增亮。保留电影化曝光与观测贴图的纹理。[NASA PDS 水星光度参数](https://pds.nasa.gov/ds-view/pds/viewProfile.jsp?dsid=MESS-H-MDIS-5-RDR-RTM-V1.0)

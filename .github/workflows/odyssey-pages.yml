@@ -43,6 +43,11 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/odyssey-weather"
           "$RUNNER_TEMP/odyssey-weather/bin/pip" install netCDF4 Pillow
           "$RUNNER_TEMP/odyssey-weather/bin/python" scripts/refresh-earth-clouds.py
+      - name: 刷新太阳向地一侧的极紫外观测
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        working-directory: site
+        run: '"$RUNNER_TEMP/odyssey-weather/bin/python" scripts/refresh-solar-disc.py'
       - name: 安装和构建
         working-directory: site
         run: |

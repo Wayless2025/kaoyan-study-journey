@@ -212,6 +212,10 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     if (item.entry.subject) return circularCamera(target,solarAngle+yaw+.59,pitch,radius*(mobile.matches?10.6:7.5)*zoom,
       mobile.matches ? -.04 : -.115,mobile.matches ? -.1 : .01);
     if(item.entry.marker) return circularCamera(target,solarAngle+yaw+.69,pitch,radius*5.85*zoom,mobile.matches ? 0 : -.19);
+    if(item.entry.sun) {
+      const earth=planets.bodies.get('english').position;
+      return circularCamera(target,Math.atan2(earth.x,earth.z)+yaw,pitch,radius*4.6*zoom,mobile.matches ? 0 : -.2);
+    }
     return circularCamera(target,yaw,pitch,radius*4.6*zoom,mobile.matches ? 0 : -.2);
   }
 
@@ -620,7 +624,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     resetOrbit(){orbitalPlaying=false;orbitalDays=0;schedule();},
     distanceToSun(id){return planets.bodies.get(id)?.distanceAU;},
     skip(){controller.skip();schedule();},
-    cloudDate(){return planets.cloudDate();},
+    projectionDate(id){return planets.projectionDate(id);},
     reset(){Object.assign(overview,{yaw:-.23,pitch:.66,distance:1});({yaw,pitch,distance}=overview);schedule();},
     pause(value){paused=value;previous=0;if(!value)schedule();},
     inspect(value){inspecting=value;schedule();},
@@ -643,7 +647,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
         }));
         report.catalogueStars=stars.count();
         report.zodiacalUpdates=dust.updates();
-        report.earthCloudDate=planets.cloudDate();
+        report.earthCloudDate=planets.projectionDate('english');
+        report.solarDiscDate=planets.projectionDate('exam');
         report.observedReplay=observedReplay ? {...observedReplay} : null;
         report.observedSpacing=spacingBlend;
         report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).ephemeris]));
