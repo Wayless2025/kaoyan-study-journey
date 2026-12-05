@@ -43,17 +43,17 @@ npm run serve
 | `mission.json` | 教育部初试日期来源及可补录的初试、复试、录取结果 |
 | `scripts/build.mjs` | 将 HTML 层与动态加载的三维模块打包，并保留许可证 |
 
-- 作品归档继续使用现有的 `archive-manifest.json`。构建按作品 ID 去重、生成空间索引并检查原图路径。新作品完成常规归档并提交后，GitHub Actions 会核验并部署，卫星随数据自动出现。
+- 作品归档继续使用现有的 `archive-manifest.json`。构建按作品 ID 去重、生成空间索引并检查原图路径。新作品归档并提交后，GitHub Actions 会核验并部署，学习标记随数据自动出现。
 - 构建将原图按需发布到同源静态站，打开档案后才请求图片。发布包内为这些图片预留 300 MiB，超出时沿用原仓库图片链接。Git 中仍共用同一份原图。
-- 四科的每篇作品各对应一颗天体。真题、模拟卷、专项和错题分在各自的轨道带，「开始冲刺」为学习航标。轨道倾角相对于母星赤道面定义，土星轨道带贴近环面，虚拟卫星沿顺行方向同步自转。叠加母星引力场的二阶球谐项 J₂，轨道升交点与近地点方向会随时间缓慢改变。系列决定主轨道，作品编号决定少量轨道偏差与地貌。虚拟天体在观测画面里放大五倍，凌日投影使用模型本身的半径。原归档的历程类作品在时间轴与任务档案中可查。[NASA 轨道摄动公式](https://ntrs.nasa.gov/citations/20010084958) · [NASA 行星引力参数](https://nssdc.gsfc.nasa.gov/planetary/planetfact.html) · [Cassini 土星引力测量](https://pds-atmospheres.nmsu.edu/data_and_services/atmospheres_data/Cassini/sci-saturn.html)
-- 时间航行优先使用实际作答日期，缺失时按公开发布日让天体出现。作品详情仍分别展示作答日、发布日和用时。打卡和日记保留其所属学习日。
-- 星图可以展开「航行目录」，飞抵学科后可以展开「查找考试天体」，筛选与星图联动。作品地址 `#work/作品ID` 可直接进入停靠点，`#record/作品ID` 可分享档案。按 `/` 进入快速搜索。
+- 「学习标记」为四科作品提供光点与停靠点。真题、模拟卷、专项和错题各有轨道带，「开始冲刺」为学习航标。标记沿稳定的系列轨道运行，位置包含基于母星引力及 J₂ 的简化进动。选择作品时以八面体框标出停靠点。历程类作品仍可在时间轴与任务档案中查阅。[NASA 轨道摄动公式](https://ntrs.nasa.gov/citations/20010084958) · [NASA 行星引力参数](https://nssdc.gsfc.nasa.gov/planetary/planetfact.html) · [Cassini 土星引力测量](https://pds-atmospheres.nmsu.edu/data_and_services/atmospheres_data/Cassini/sci-saturn.html)
+- 时间航行优先使用实际作答日期，缺失时按公开发布日显示标记。作品详情仍分别展示作答日、发布日和用时。打卡和日记保留其所属学习日。
+- 星图可以展开「航行目录」，飞抵学科后可以展开「查找考试记录」，筛选与星图联动。作品地址 `#work/作品ID` 可直接进入停靠点，`#record/作品ID` 可分享档案。按 `/` 进入快速搜索。
 - 背诵航迹的每个点对应一条真实学习日记录，空间路径为艺术映射。每个应用保留自己的数量口径。
 - 成绩曲线按科目、训练种类、系列及相同满分分组，以发布日排序。
 - 学科近轨的成绩观测用蓝至金表示同组的得分比例，选择系列后只寻找该系列可比的记录。数三的原始表达式另列出，如 `145-5` 对应得分 140、适用满分 145。
 - WebGL 内容按需加载，首屏使用低阶地表，桌面有条件升级 4K 主贴图。后三科采用低阶和近轨两级贴图，远处几何随画质降级。
 - 首次展现后在空闲帧尝试预编译即将访问的材质。切到归档面板、后台标签和减少动态效果时，会暂停或改用按需重绘。
-- 软件渲染会降低 DPR 和大气采样并关掉重的星云底图。流畅档用光点绘制周围的记录卫星，保留选中天体的三维近景。用户也能手动调档，或直接通过归档面板查看内容。
+- 软件渲染会降低 DPR、大气采样及可见星点数量，并关掉漫射星云底图。学习标记用批量光点绘制。用户也能手动调档，或直接通过归档面板查看内容。
 - 没有常驻全屏 Bloom 或第三方滚动接管。辉光来自行星边缘散射与星体局部发光，色调映射采用 ACES，输出采用 sRGB。
 - 配乐默认静音。要搭配《Teenage Dreams》预览，在右下角打开「配乐」，选择自己的音频文件。文件由本次打开的页面在浏览器内播放。移动端星图支持拖动和双指缩放，桌面支持滚轮、方向键和加减键。
 
@@ -65,22 +65,22 @@ npm run serve
 - [NASA Eyes](https://eyes.nasa.gov/apps/solar-system/) 提供可围绕目标探索的空间关系。本站按视角与距离切换信息密度，将真实考研日期嵌入叙事。
 - [Splatlas](https://splatlas.space/) 展示了太阳照明、星环和真实地貌的重要性。此处使用有明确授权的行星纹理与本项目 Shader，以控制浏览器成本。
 - [Codrops 的 3D 动效案例](https://tympanus.net/codrops/2025/11/19/how-to-build-cinematic-3d-scroll-experiences-with-gsap/) 提供了镜头与排版统一的参考。本站直接以真实时间差控制轨迹，保留浏览器默认键盘行为。
-- 卫星共享几何与材质，场景只在选中时加载对应近景表面纹理。实例化用于限制绘制调用数。[Three.js InstancedMesh](https://threejs.org/docs/pages/InstancedMesh.html)
+- 天然卫星共享球体几何，点选时按需加载官方近景模型。学习标记按科目合批绘制。[Three.js Points](https://threejs.org/docs/pages/Points.html)
 - 光照使用各行星指向太阳的实际方向。地表、云层与土星环用太阳圆面的可见比例计算直射光。太阳的视半径随日心距离变化，晨昏线上太阳圆面升出地平线的部分也参与计算。[NASA 食相几何说明](https://science.nasa.gov/eclipses/geometry/) · [NASA 技术报告](https://ntrs.nasa.gov/citations/20170003689)
 - 公转时，太阳照明随实际日心距离的平方反比变化。各行星的镜头曝光以本身的轨道半长轴为参考，保留地貌细节与同一行星接近或远离太阳时的变化。[NASA JPL 太阳照明与距离](https://www.jpl.nasa.gov/edu/resources/lesson-plan/calculating-solar-power-in-space/)
 - 土星环用 Cassini UVIS 的径向法向光学厚度计算透光率和环影。视角在向阳面与背阳面之间变换时，着色器分别计算单次反射和透射。径向贴图由 `scripts/build-ring-profile.py` 从四份 PDS 数据表生成，构建时直接读取已保存的 WebP。源数据和配色见 [素材与许可证](素材与许可证.md)。[NASA《The Rings of Saturn》](https://www.nasa.gov/wp-content/uploads/2018/03/rings-of-saturn-2018-review-chapter.pdf)
 - 初试恒星使用历史极紫外全太阳图，差速旋转采用光球多普勒观测给出的纬度模型。[NASA SVS 全太阳图](https://svs.gsfc.nasa.gov/30362) · [Snodgrass 与 Ulrich 的太阳自转研究](https://articles.adsabs.harvard.edu/pdf/1990ApJ...351..309S)
-- 飞抵行星或太阳后，背景天体按它们相对当前母星的真实距离与半径确定视大小。仍使用构图需要的近景比例展示当前母星和学习记录天体。远处学科的记录光点随运镜隐去，回到星图后恢复。
+- 飞抵行星或太阳后，背景行星按相对当前母星的实际距离与半径确定视大小。目标近景采用观测比例，星图的「等比例」保持统一距离换算。远处学科的学习标记随运镜隐去，回到星图后恢复。
 - 火星大气采用可见尘埃的简化高度分布和前向散射近似。逆光时太阳方向附近偏蓝，普通视角以暖色尘埃为主。[NASA 火星彩色日落观测](https://science.nasa.gov/photojournal/color-variations-in-the-sky-at-sunset/) · [火星大气的前向散射测量](https://pmc.ncbi.nlm.nih.gov/articles/PMC12448084/)
 - 水星地表使用 Hapke 反射近似，参数来自 MESSENGER 广角相机 E、D、C 滤波器。在近零相角时呈现颗粒表面的对日增亮。保留电影化曝光与观测贴图的纹理。[NASA PDS 水星光度参数](https://pds.nasa.gov/ds-view/pds/viewProfile.jsp?dsid=MESS-H-MDIS-5-RDR-RTM-V1.0)
 - 实跑 Three.js 的法线贴图与光泽材质示例，结合 NASA 摄影确定地表、边缘和暗部的曝光关系。作品索引与空间标签分别使用同一套银白、暖灰和深空底色，缩放和日期等控件仍由 HTML 提供。[Three.js 法线贴图示例](https://threejs.org/examples/webgl_materials_normalmap_object_space.html) · [Igloo 创作团队案例](https://www.awwwards.com/igloo-inc-case-study.html)
 
 ### 天体运动与显示比例
 
-- 默认以配置中的初试日北京时间正午为星历基准，时间航行使用所选日的北京时间正午。背景模拟以每个现实秒约 216 个模拟秒平缓推进。行星轴向和自转使用 IAU 主项参数。[NAIF PCK00011](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc)
+- 真实天体模式取设备所示的当前 UTC，学习时间航行使用所选日的北京时间正午。学习标记在浏览时平缓推进。行星轴向和自转使用 IAU 主项参数。[NAIF PCK00011](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc)
 - 行星中心取自 Horizons，以太阳为原点，使用 J2000 黄道坐标。表格为 2026 年 1 月 1 日至 2028 年 1 月 2 日的逐日位置和速度，采用 Hermite 插值，表外使用 JPL 长期轨道要素近似。轨道参考线由该日的位置和速度计算。[Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html) · [JPL 轨道要素](https://ssd.jpl.nasa.gov/planets/approx_pos.html)
 - 「观测比例」保留方向、偏心率和相对相位，并拉开各行星和卫星的视觉尺度。「等比例」把日心距离与行星直径用同一倍率绘制，并叠加用于定位的光点。点「播放公转」可按 1 秒模拟 7 天浏览约一个地球年，随时暂停或回到基准日。公转播放和备考时间轴各自有独立控制。
-- 学习卫星、日志站和打卡轨迹属于项目的虚拟天体。学习卫星按母星的引力参数与开普勒周期运行，采用稳定的系列轨道。模型包含日蚀估计、有限太阳视直径下的卫星投影、环外近地点约束和近同步自转。各记录之间的相互摄动不纳入计算。[JPL 行星物理参数](https://ssd.jpl.nasa.gov/planets/phys_par.html) · [土星环资料](https://science.nasa.gov/saturn/facts/)
+- 天然卫星的食影按照原始星历距离、卫星实际半径和太阳视圆面重叠面积计算。近景放大只用于展示天体，学习标记只用于访问记录。当前食影模型使用卫星的等效球体半径。[JPL 行星物理参数](https://ssd.jpl.nasa.gov/planets/phys_par.html) · [土星环资料](https://science.nasa.gov/saturn/facts/)
 - 首屏大气在视线和太阳方向上积分分子及气溶胶衰减，分子、气溶胶的密度标高分别为 8 公里和 1.2 公里。浏览器使用三波段单次散射，低档采用少量采样。[Eric Bruneton 的大气散射资料](https://ebruneton.github.io/precomputed_atmospheric_scattering/)
 
 素材和授权见 [素材与许可证](素材与许可证.md)。完整检查数据见 [验收记录](验收记录.md)。

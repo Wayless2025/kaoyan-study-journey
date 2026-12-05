@@ -87,6 +87,8 @@ export function createObservedOrbits(world, planets, assets, redraw) {
   const entries=new Map();
   const sphere=new THREE.SphereGeometry(1,48,30);
   const vector=new THREE.Vector3(), previous=new THREE.Vector3();
+  const solarDirection=new THREE.Vector3();
+  const subjects=[...planets.values()].filter(({entry})=>entry.subject);
   let trajectories, request;
   let disposed=false;
   function load() {
@@ -203,7 +205,32 @@ export function createObservedOrbits(world, planets, assets, redraw) {
       guide.position.copy(body.position);
     }
   }
-  return {entries,load,update,available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
+  function illuminate(stamp,parent,visible) {
+    for(const body of subjects) {
+      const uniforms=body.globe.material.uniforms;
+      uniforms.casterCount.value=0;
+      if(!visible || body.entry.id!==parent || !trajectories)continue;
+      const radius=uniforms.radius.value;
+      const unitsPerKm=radius/physicalBodies[parent].radiusKm;
+      const sun=planets.get('exam').position;
+      const disc=Math.tan(uniforms.solarDisc.value);
+      solarDirection.copy(sun).sub(body.position).normalize();
+      for(const {info} of entries.values()) {
+        if(info.parent!==parent || info.artificial || !interpolateObserved(trajectories[info.id],stamp,vector))continue;
+        vector.multiplyScalar(unitsPerKm);
+        const axial=vector.dot(solarDirection);
+        const moonRadius=info.radius*unitsPerKm;
+        const penumbra=radius+moonRadius+disc*axial;
+        if(axial<=0 || vector.lengthSq()-axial*axial>penumbra*penumbra)continue;
+        const index=uniforms.casterCount.value++;
+        vector.add(body.position);
+        uniforms.satelliteShadow.value[index].set(vector.x,vector.y,vector.z,moonRadius);
+        if(uniforms.casterCount.value===uniforms.satelliteShadow.value.length)break;
+      }
+    }
+  }
+
+  return {entries,load,update,illuminate,available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
     disposed=true;
     decoder?.dispose();
     const geometries=new Set([sphere]),materials=new Set();

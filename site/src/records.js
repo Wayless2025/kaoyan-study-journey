@@ -68,7 +68,5 @@ export function orbitFor(record, parentRadius, rings, lane=false) {
     periodDays,
     ...satellitePrecession(physical?.j2 ?? 0,radiusInRadii,eccentricity,tilt,periodDays),
     size,
-    shadowRadius:size/5,
-    shape: marker ? 3 : Math.floor(hash(`stone:${record.id}`)*3),
   };
 }

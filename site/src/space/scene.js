@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { byPlanet, catalog, createTextureCache, createWorlds, orbitalPath } from './worlds.js';
 import { Flight, pose } from './flight.js';
 import { Quality } from './quality.js';
-import { createSatellites } from './satellites.js';
+import { createStudyMarkers } from './study-markers.js';
 import { createObservedOrbits } from './observed-orbits.js';
 import { createStarField } from './stars.js';
 import { chartUnitsPerAU, obliquity, orbitCalendarDate, orbitDay, physicalBodies } from './ephemeris.js';
@@ -55,6 +55,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const gl=renderer.getContext(), info=gl.getExtension('WEBGL_debug_renderer_info');
   const gpu=info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
   const world = new THREE.Scene();
+  const sunlight = new THREE.PointLight(0xffe0b7,2.4,0,0);
+  world.add(sunlight,new THREE.HemisphereLight(0xd3e2f5,0x8d8191,.53));
   const camera = new THREE.PerspectiveCamera(41,1,.065,700);
   const assets = createTextureCache(renderer);
   const mood = new THREE.Mesh(new THREE.SphereGeometry(230,32,20),new THREE.MeshBasicMaterial({
@@ -121,7 +123,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const quality = new Quality(size,onQuality,/swiftshader|llvmpipe|software|warp/i.test(gpu));
   const planets = createWorlds(world,assets,schedule,priority);
   planets.update(day,0,0);
-  const satellites = createSatellites(world,planets.bodies,records,assets,schedule);
+  const satellites = createStudyMarkers(world,planets.bodies,records);
   const observed=createObservedOrbits(world,planets.bodies,assets,schedule);
   const guides=new Map();
   let guideEpoch=day;
@@ -316,9 +318,11 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective);
     const inSpace=active!=='home' || controller.flying;
     const archiveVisible=studyMarkers || usesArchiveDate || satellites.bodies.has(active);
-    satellites.draw(day-epochDay,active,archiveVisible&&inSpace&&scaleBlend<.26,quality.tier===0,perspectiveFocus,perspective);
-    observed.update(utcFromTdb(day),nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked);
-    for(const id of guides.keys()) satellites.illuminate(id===currentParent,planets.bodies.get(id));
+    satellites.draw(day-epochDay,active,archiveVisible&&inSpace&&scaleBlend<.26,perspectiveFocus,perspective);
+    const stamp=utcFromTdb(day);
+    observed.update(stamp,nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked);
+    observed.illuminate(stamp,nearby,!archiveVisible);
+    sunlight.intensity=2.4*(planets.bodies.get(nearby)?.globe.material.uniforms?.sunlightGain?.value ?? 1);
     controller.update(dt,desired(active),!motion.matches,avoid);
     if (Math.abs(offsetX-controller.offsetX)>.00012 || Math.abs(offsetY-controller.offsetY)>.00012) {
       offsetX=controller.offsetX; offsetY=controller.offsetY;
@@ -343,7 +347,6 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       for(const [index,{position}] of markerBodies.entries()) chartPoints.attributes.position.setXYZ(index,position.x,position.y,position.z);
       chartPoints.attributes.position.needsUpdate=true;
     }
-    satellites.lightNear();
     for(const {entry,group} of planets.bodies.values())group.visible=(entry.id==='english'||inSpace)&&(!entry.marker||scaleBlend<.7);
     renderer.render(world,camera);
     didRender=true;
@@ -550,7 +553,6 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     playOrbit(value){if(value&&orbitalDays===365)orbitalDays=0;orbitalPlaying=value;schedule();},
     resetOrbit(){orbitalPlaying=false;orbitalDays=0;schedule();},
     distanceToSun(id){return planets.bodies.get(id)?.distanceAU;},
-    satellitePeriod(id){return satellites.bodies.get(id)?.orbit.periodDays;},
     skip(){controller.skip();schedule();},
     reset(){Object.assign(overview,{yaw:-.23,pitch:.66,distance:1});({yaw,pitch,distance}=overview);schedule();},
     pause(value){paused=value;previous=0;if(!value)schedule();},
