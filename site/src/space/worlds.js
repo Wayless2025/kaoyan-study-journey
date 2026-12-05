@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds, utcFromTdb } from './ephemeris.js';
+import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds, tdbFromUtc, utcFromTdb } from './ephemeris.js';
 import { alignSphere, sampleEarthFrame } from './frames.js';
 import referenceVectors from './ephemeris-vectors.json';
 
@@ -795,6 +795,9 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     bodies,
     initial,
     prepareObservedClouds,
+    terrestrialFrame(stamp,rotation) {
+      if(!sampleEarthFrame(earthFrame,stamp,rotation))alignSphere(rotation,rotationAngles('english',tdbFromUtc(stamp)));
+    },
     projectionDate(id){return id==='english' ? bodies.get(id).cloudDate : id==='exam' ? bodies.get(id).solarDate : null;},
     pickables: [...bodies.values()].map(({ globe }) => globe),
     load,

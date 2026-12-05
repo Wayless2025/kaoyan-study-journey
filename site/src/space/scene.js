@@ -6,14 +6,13 @@ import { createStudyMarkers } from './study-markers.js';
 import { createObservedOrbits } from './observed-orbits.js';
 import { createStarField } from './stars.js';
 import { createZodiacalSky } from './zodiacal.js';
-import { astronomicalUnitKm, chartUnitsPerAU, obliquity, orbitCalendarDate, orbitDay, physicalBodies, utcFromTdb } from './ephemeris.js';
+import { astronomicalUnitKm, chartUnitsPerAU, obliquity, orbitCalendarDate, orbitDay, physicalBodies, tdbFromUtc, utcFromTdb } from './ephemeris.js';
 
 export { catalog };
 
 const { clamp } = THREE.MathUtils;
 const radians = THREE.MathUtils.degToRad;
 const orbitPitchLimit = radians(79);
-const tdbFromUtc=(stamp)=>(stamp+69.184)/86400+2440587.5-2451545;
 const tdbDayNow=()=>tdbFromUtc(Date.now()/1000);
 
 function traceTrajectory(checkins) {
@@ -97,6 +96,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   let day=tdbDayNow(), dateOffset=0;
   let scaleBlend=0, perspective=1, perspectiveFocus='english', trueScale=false;
   let physicalSpacing=false, spacingBlend=0;
+  let groundTrack=false;
   let orbitalDays=0, orbitalPlaying=false, reportedDate='';
   let yaw=-.23, pitch=.66, distance=1;
   const overview = {yaw,pitch,distance};
@@ -126,7 +126,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const planets = createWorlds(world,assets,schedule,priority);
   planets.update(day,0,0);
   const satellites = createStudyMarkers(world,planets.bodies,records);
-  const observed=createObservedOrbits(world,planets.bodies,assets,schedule);
+  const observed=createObservedOrbits(world,planets.bodies,assets,schedule,planets.terrestrialFrame);
   const guides=new Map();
   let guideEpoch=day;
   for (const {entry} of planets.bodies.values()) {
@@ -336,7 +336,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     const targetSpacing=physicalSpacing && guides.has(active) && !archiveVisible ? 1 : 0;
     spacingBlend=motion.matches ? targetSpacing : THREE.MathUtils.lerp(spacingBlend,targetSpacing,1-Math.exp(-dt*4));
     if(Math.abs(spacingBlend-targetSpacing)<.002)spacingBlend=targetSpacing;
-    observed.update(stamp,day,nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked,spacingBlend);
+    observed.update(stamp,day,nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked,spacingBlend,groundTrack);
     if(tracked && (replayFinished || timestamp-replayLastReport>550)) {
       replayLastReport=timestamp;
       reportObservedClock();
@@ -533,7 +533,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
 
   function reportObservedClock() {
     const item=observed.entries.get(tracked);
-    onObservedClock(item ? {rate:observedRate(item),distance:item.distance,...observedReplay} : null);
+    const earthSatellite=item?.info.parent==='english' && item.info.artificial;
+    onObservedClock(item ? {rate:observedRate(item),distance:item.distance,
+      earthSatellite,groundTrack,...observedReplay} : null);
   }
 
   function observedRate(item) {
@@ -612,6 +614,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       if(tracked)controller.start(()=>desired(active),()=>{},motion.matches,clearance);
       schedule();
     },
+    groundTrack(){groundTrack=!groundTrack;reportObservedClock();schedule();},
     observedOptions(parent) {
       return [...observed.entries.values()].filter((item)=>item.info.parent===parent &&
           observed.available(item.info.id,utcFromTdb(day)))
@@ -651,6 +654,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
         report.solarDiscDate=planets.projectionDate('exam');
         report.observedReplay=observedReplay ? {...observedReplay} : null;
         report.observedSpacing=spacingBlend;
+        report.groundTrack=observed.groundTrack();
+        report.groundFootprint=observed.groundFootprint();
         report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).ephemeris]));
         report.sunlight=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.sunlightGain.value]));
         report.renderedBodies=Object.fromEntries(markerBodies.map(({entry,position,group})=>[entry.id,

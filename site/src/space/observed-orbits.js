@@ -18,6 +18,19 @@ export const observedCatalog=[
 ];
 
 const cos=Math.cos(obliquity),sin=Math.sin(obliquity);
+const earthEquator=physicalBodies.english.radiusKm;
+const earthPole=earthEquator*(1-1/298.257223563);
+const eccentricity=1-(earthPole/earthEquator)**2;
+
+export function earthFootprint(point) {
+  const longitude=Math.atan2(-point.z,point.x);
+  const horizontal=Math.hypot(point.x,point.z);
+  const theta=Math.atan2(point.y*earthEquator,horizontal*earthPole);
+  const latitude=Math.atan2(point.y+eccentricity/(1-eccentricity)*earthPole*Math.sin(theta)**3,
+    horizontal-eccentricity*earthEquator*Math.cos(theta)**3);
+  const radius=Math.cos(latitude);
+  return point.set(radius*Math.cos(longitude),Math.sin(latitude),-radius*Math.sin(longitude));
+}
 export function interpolateObserved(series, stamp, vector) {
   if(!series)return false;
   const rows=series.rows;
@@ -139,13 +152,27 @@ function spacecraft(id) {
   return group;
 }
 
-export function createObservedOrbits(world, planets, assets, redraw) {
+export function createObservedOrbits(world, planets, assets, redraw, terrestrialFrame) {
   const entries=new Map();
   const sphere=new THREE.SphereGeometry(1,48,30);
   const vector=new THREE.Vector3(), previous=new THREE.Vector3();
   const solarDirection=new THREE.Vector3();
   const sunRay=new THREE.Vector3(), penumbraNormal=new THREE.Vector3();
   const subjects=[...planets.values()].filter(({entry})=>entry.subject);
+  const ground=new THREE.Group();
+  const groundFrame=new THREE.Quaternion();
+  const groundLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({
+    color:'#bedafb',transparent:true,opacity:.61,depthWrite:false,
+  }));
+  groundLine.geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(97*3),3));
+  groundLine.frustumCulled=false;
+  groundLine.renderOrder=6;
+  const subpoint=new THREE.Mesh(new THREE.RingGeometry(.006,.010,24),new THREE.MeshBasicMaterial({color:'#e2f2ff',side:THREE.DoubleSide}));
+  const ringNormal=new THREE.Vector3(0,0,1);
+  ground.add(groundLine,subpoint);
+  ground.visible=false;
+  world.add(ground);
+  let groundSource;
   let trajectories, request;
   let disposed=false;
   function load() {
@@ -251,7 +278,7 @@ export function createObservedOrbits(world, planets, assets, redraw) {
     if(item.haze)item.haze.material.uniforms.solarVisibility.value=transmission;
   }
 
-  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing) {
+  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing, showGround) {
     for(const item of entries.values()) {
       const {info,group,guide,haze}=item;
       const body=planets.get(info.parent);
@@ -292,6 +319,8 @@ export function createObservedOrbits(world, planets, assets, redraw) {
           const [from,to]=segmentBounds(data,stamp);
           const start=Math.max(from,stamp-info.period*1800), end=Math.min(to,stamp+info.period*1800);
           item.trail=[];
+          item.trailFirst=start;
+          item.trailLast=end;
           for(let index=0;index<=96;index++) {
             const instant=THREE.MathUtils.lerp(start,end,index/96);
             if(!interpolateObserved(data,instant,previous))break;
@@ -309,6 +338,36 @@ export function createObservedOrbits(world, planets, assets, redraw) {
         item.trailSpacing=physicalSpacing;
       }
       guide.position.copy(body.position);
+    }
+    const target=entries.get(tracked);
+    ground.visible=Boolean(showGround && target?.guide.visible && target.info.artificial && target.info.parent==='english');
+    if(ground.visible)drawGroundTrack(target,stamp);
+  }
+
+  function footprint(stamp,coordinate) {
+    terrestrialFrame(stamp,groundFrame);
+    return earthFootprint(coordinate.applyQuaternion(groundFrame.invert()));
+  }
+
+  function drawGroundTrack(target,stamp) {
+    const earth=planets.get('english');
+    ground.position.copy(earth.position);
+    ground.quaternion.copy(earth.globe.quaternion);
+    ground.scale.setScalar(earth.globe.material.uniforms.radius.value*1.004);
+    if(groundSource!==target.trail) {
+      groundSource=target.trail;
+      const attribute=groundLine.geometry.attributes.position;
+      for(const [index,point] of target.trail.entries()) {
+        const time=THREE.MathUtils.lerp(target.trailFirst,target.trailLast,index/96);
+        footprint(time,previous.copy(point));
+        attribute.setXYZ(index,previous.x,previous.y,previous.z);
+      }
+      groundLine.geometry.setDrawRange(0,target.trail.length);
+      attribute.needsUpdate=true;
+    }
+    if(interpolateObserved(trajectories[target.info.id],stamp,previous)) {
+      subpoint.position.copy(footprint(stamp,previous));
+      subpoint.quaternion.setFromUnitVectors(ringNormal,subpoint.position);
     }
   }
   function illuminate(stamp,parent,visible) {
@@ -350,9 +409,13 @@ export function createObservedOrbits(world, planets, assets, redraw) {
       const series=trajectories?.[id];
       return interpolateObserved(series,stamp,vector) ? segmentBounds(series,stamp)[1] : stamp;
     },
+    groundTrack(){return ground.visible ? groundLine.geometry.drawRange.count : 0;},
+    groundFootprint(){return ground.visible ? subpoint.position.toArray() : null;},
     available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
     disposed=true;
     decoder?.dispose();
+    world.remove(ground);
+    for(const object of [subpoint,groundLine]){object.geometry.dispose();object.material.dispose();}
     const geometries=new Set([sphere]),materials=new Set();
     for(const {group,guide,model} of entries.values()) {
       if(model){model.removeFromParent();release(model);}
