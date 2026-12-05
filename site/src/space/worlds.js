@@ -115,6 +115,30 @@ const vertex = `
   }
 `;
 
+const transitShader = `
+  uniform vec4 satelliteShadow[4];
+  uniform int casterCount;
+  uniform float solarDisc;
+  float openSun(vec3 samplePoint, vec3 toSun) {
+    float light=1.;
+    for (int index=0;index<4;index++) {
+      if (index>=casterCount) break;
+      vec4 caster=satelliteShadow[index];
+      vec3 toMoon=caster.xyz-samplePoint;
+      float ahead=dot(toMoon,toSun);
+      if (ahead>0.) {
+        float separation=length(toMoon-ahead*toSun);
+        float penumbra=max(.0001,solarDisc*ahead);
+        float umbra=max(0.,caster.w-penumbra);
+        float covered=1.-smoothstep(umbra,caster.w+penumbra,separation);
+        float fraction=min(1.,caster.w*caster.w/(penumbra*penumbra));
+        light*=1.-covered*fraction;
+      }
+    }
+    return light;
+  }
+`;
+
 const planetFragment = `
   uniform sampler2D day;
   uniform sampler2D normalMap;
@@ -127,6 +151,8 @@ const planetFragment = `
   uniform vec3 ringAxis;
   uniform float radius;
   uniform float earth;
+  uniform float measuredTerrain;
+  uniform float airless;
   uniform float hasRings;
   uniform mat3 cloudFrame;
   uniform float economy;
@@ -134,12 +160,14 @@ const planetFragment = `
   varying vec2 tex;
   varying vec3 point;
   varying vec3 vNormal;
+  ${transitShader}
 
   vec3 bump(vec3 n, vec3 mapN) {
     vec3 px = dFdx(point), py = dFdy(point);
     vec2 tx = dFdx(tex), ty = dFdy(tex);
-    vec3 t = normalize(px * ty.y - py * tx.y);
-    vec3 b = normalize(py * tx.x - px * ty.x);
+    float orientation = sign(tx.x*ty.y-tx.y*ty.x);
+    vec3 t = normalize(px * ty.y - py * tx.y)*orientation;
+    vec3 b = normalize(py * tx.x - px * ty.x)*orientation;
     return normalize(mat3(t, b, n) * mapN);
   }
 
@@ -150,17 +178,17 @@ const planetFragment = `
     vec3 toEye = normalize(cameraPosition - point);
     vec3 n = baseNormal;
     float smoothness = 0.;
+    if(economy<.5 && (earth>.5 || measuredTerrain>.5)) {
+      vec3 mapN = texture2D(normalMap, tex).rgb * 2. - 1.;
+      if (length(mapN.xy) > .004) n = normalize(mix(n,bump(n,mapN),earth>.5 ? .21 : .94));
+    }
     if (earth > .5) {
-      if(economy < .5) {
-        vec3 mapN = texture2D(normalMap, tex).rgb * 2. - 1.;
-        if (length(mapN.xy) > .004) n = normalize(mix(n, bump(n, mapN), .21));
-      }
       smoothness = texture2D(water, tex).r;
     }
     float solar = dot(n, toSun);
     float dawn = smoothstep(-.09, .18, solar);
     float daylight = max(0., solar);
-    float shadow = 1.;
+    float shadow = openSun(point,toSun);
     if (earth > .5) {
       vec3 ground = point-body;
       float sunPath = dot(ground,toSun);
@@ -184,7 +212,7 @@ const planetFragment = `
       }
     }
     float eyeAngle = max(.0,dot(n,toEye));
-    float diffuse = .008 + shadow * mix(daylight,daylight/(.15+daylight+eyeAngle),.19*(1.-earth));
+    float diffuse = .008 + shadow * mix(daylight,daylight/(.15+daylight+eyeAngle),.62*airless+.16*(1.-airless)*(1.-earth));
     vec3 halfAngle = normalize(toSun+toEye);
     float microfacet = max(.0,dot(n,halfAngle));
     float roughness = .19 + (1.-smoothness)*.32;
@@ -206,12 +234,14 @@ const cloudFragment = `
   varying vec2 tex;
   varying vec3 point;
   varying vec3 vNormal;
+  ${transitShader}
   void main() {
     float mask = texture2D(cloud, tex).r;
     vec3 n = normalize(vNormal);
-    float solar = dot(n,normalize(sun-point));
-    float forward = pow(max(0.,dot(normalize(point-cameraPosition),normalize(sun-point))),5.);
-    float light = .004 + .93*max(0.,solar) + .099 * forward*smoothstep(-.09,.14,solar);
+    vec3 toSun=normalize(sun-point);
+    float solar = dot(n,toSun);
+    float forward = pow(max(0.,dot(normalize(point-cameraPosition),toSun)),5.);
+    float light = .004 + openSun(point,toSun)*(.93*max(0.,solar) + .099 * forward*smoothstep(-.09,.14,solar));
     float alpha = (1.-exp(-3.4 * pow(mask,1.52))) * .92;
     vec3 shading = mix(vec3(.99,.70,.52),vec3(.99,1.,1.02),smoothstep(-.05,.23,solar)) * light;
     gl_FragColor = vec4(shading,alpha);
@@ -335,8 +365,8 @@ function ringsMesh(radius, textures, axis) {
         float shaded = t > 0. ? mix(.075,1.,smoothstep(.985,1.021,fromAxis)) : 1.;
         float incidence = max(.035,abs(dot(axis,ray)));
         float viewing = max(.06,abs(dot(axis,viewRay)));
-        float opacity = 1.-exp(-rings.a*1.4/viewing);
-        if (opacity < .013) discard;
+        float opacity = (1.-exp(-rings.a*1.4/viewing))*smoothstep(.003,.04,rings.a);
+        if (opacity < .002) discard;
         float forward = .8 + .35 * pow(max(0.,dot(-ray,viewRay)),4.);
         float lit = (dot(ray,axis)*dot(viewRay,axis)>0. ? .54 : .29)+.51*incidence;
         gl_FragColor = vec4(rings.rgb * shaded * lit * forward, opacity*.88);
@@ -372,6 +402,58 @@ function starMaterial(textures, requestFrame) {
   return material;
 }
 
+function solarCells() {
+  const sheet=document.createElement('canvas');
+  sheet.width=sheet.height=192;
+  const pen=sheet.getContext('2d');
+  pen.fillStyle='#292b34';pen.fillRect(0,0,192,192);
+  for(let row=0;row<8;row++) for(let column=0;column<8;column++) {
+    const x=column*24+2,y=row*24+2;
+    const shade=31+((row*29+column*11)%17);
+    const gradient=pen.createLinearGradient(x,y,x+22,y+22);
+    gradient.addColorStop(0,`rgb(${shade},${shade+15},${shade+35})`);
+    gradient.addColorStop(1,`rgb(${shade-8},${shade+8},${shade+22})`);
+    pen.fillStyle=gradient;pen.fillRect(x,y,20,21);
+    pen.fillStyle='#a8a4a06c';pen.fillRect(x+3,y+1,1,19);pen.fillRect(x+16,y+1,1,19);
+  }
+  const texture=new THREE.CanvasTexture(sheet);
+  texture.colorSpace=THREE.SRGBColorSpace;
+  return texture;
+}
+
+function relayStation(radius, tint, archive) {
+  const relay=new THREE.Group();
+  relay.scale.setScalar(radius);
+  const alloy=new THREE.MeshStandardMaterial({color:'#b1a99b',roughness:.56,metalness:.23});
+  const panelMap=solarCells();
+  const panels=new THREE.MeshStandardMaterial({map:panelMap,roughness:.49,metalness:.11});
+  const insulator=new THREE.MeshStandardMaterial({color:'#b38a59',roughness:.69,metalness:.13});
+  const bolt=new THREE.MeshBasicMaterial({color:tint});
+  const add=(geometry,material,x=0,y=0,z=0)=>{
+    const mesh=new THREE.Mesh(geometry,material);
+    mesh.position.set(x,y,z);relay.add(mesh);return mesh;
+  };
+  add(new THREE.CylinderGeometry(.38,.43,.77,16),alloy).rotation.z=Math.PI/2;
+  add(new THREE.CylinderGeometry(.46,.45,.12,16),insulator,.4).rotation.z=Math.PI/2;
+  for (const x of [-.36,-.15,.2,.36]) {
+    const brace=add(new THREE.TorusGeometry(.404,.018,5,40),insulator,x);
+    brace.rotation.y=Math.PI/2;
+  }
+  add(new THREE.BoxGeometry(.11,.11,1.55),alloy);
+  for(const side of [-1,1]) {
+    add(new THREE.BoxGeometry(.84,.045,.92),panels,0,0,side*.92);
+    add(new THREE.BoxGeometry(.84,.056,.035),alloy,0,0,side*.46);
+  }
+  const profile=Array.from({length:9},(_,i)=>new THREE.Vector2(i*.0575,.19*(i/8)**2));
+  const dishSurface=new THREE.MeshStandardMaterial({color:'#bfc2c1',roughness:.6,metalness:.15,side:THREE.DoubleSide});
+  const dish=add(new THREE.LatheGeometry(profile,32),dishSurface,-.54,.32,0);
+  dish.rotation.z=archive ? Math.PI*.78 : Math.PI*.57;
+  add(new THREE.CylinderGeometry(.015,.025,.55,8),alloy,-.22,.47,.05).rotation.z=.27;
+  add(new THREE.SphereGeometry(.053,8,6),bolt,.48,.08,0);
+  relay.userData.texture=panelMap;
+  return relay;
+}
+
 export function createWorlds(scene, textures, requestFrame, priority = 'home') {
   const bodies = new Map();
   const halo = glowTexture();
@@ -385,20 +467,19 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     const { radius, sun, marker, map } = entry;
     const ringAxis = new THREE.Vector3(0,1,0);
     const sphereGeometry = entry.rings ? oblate : entry.id === 'english' ? front : sun || marker ? small : geometry;
-    let globeMaterial, clouds, atmosphere, rings;
+    let globeMaterial, clouds, atmosphere, rings, station;
 
     if (sun || marker) {
-      globeMaterial = sun ? starMaterial(textures,requestFrame) : new THREE.MeshLambertMaterial({color:marker,flatShading:true});
-      const light = new THREE.Sprite(new THREE.SpriteMaterial({
-        color: sun ? '#ee9c5b' : marker, map:halo, transparent:true, opacity:sun ? .74 : .13,
-        blending:THREE.AdditiveBlending, depthWrite:false,
-      }));
-      light.scale.setScalar(radius*(sun ? 8.5 : 4));
-      group.add(light);
-      if(marker) {
-        const collar=new THREE.Mesh(new THREE.TorusGeometry(radius*1.4,.031,6,64),new THREE.MeshBasicMaterial({color:marker}));
-        collar.rotation.set(1.23,.34,.28);
-        group.add(collar);
+      if(sun) {
+        globeMaterial=starMaterial(textures,requestFrame);
+        const light=new THREE.Sprite(new THREE.SpriteMaterial({color:'#ee9c5b',map:halo,transparent:true,opacity:.74,
+          blending:THREE.AdditiveBlending,depthWrite:false}));
+        light.scale.setScalar(radius*8.5);
+        group.add(light);
+      } else {
+        globeMaterial=new THREE.MeshBasicMaterial({visible:false});
+        station=relayStation(radius,marker,entry.id==='logs');
+        group.add(station);
       }
     } else {
       globeMaterial = new THREE.ShaderMaterial({
@@ -406,7 +487,9 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
         uniforms:{
           day:{ value:black }, normalMap:{ value:black }, water:{ value:black }, night:{ value:black },
           cloud:{ value:black }, rings:{ value:black }, sun:{ value:sunPosition }, body:{ value:position },
-          ringAxis:{ value:ringAxis }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 },
+          ringAxis:{ value:ringAxis }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 }, measuredTerrain:{value:0},
+          airless:{value:map==='mercury' ? 1 : 0},
+          satelliteShadow:{value:Array.from({length:4},()=>new THREE.Vector4())},casterCount:{value:0},solarDisc:{value:.00465},
           hasRings:{ value:entry.rings ? 1 : 0 }, cloudFrame:{ value:new THREE.Matrix3() }, economy:{ value:0 },
           baseTone:{ value:new THREE.Color(map==='earth' ? '#dbeaff' : map==='mars' ? '#eee2d8' : '#fff9f2') },
         },
@@ -425,9 +508,10 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
         group.add(atmosphere);
       }
       if (map === 'earth') {
+        const {satelliteShadow,casterCount,solarDisc}=globeMaterial.uniforms;
         clouds = new THREE.Mesh(sphereGeometry,new THREE.ShaderMaterial({
           vertexShader:vertex, fragmentShader:cloudFragment, transparent:true, depthWrite:false,
-          uniforms:{ sun:{ value:sunPosition }, cloud:{ value:black } },
+          uniforms:{ sun:{ value:sunPosition }, cloud:{ value:black },satelliteShadow,casterCount,solarDisc },
         }));
         clouds.scale.setScalar(radius * 1.0026);
         clouds.renderOrder = 2;
@@ -447,7 +531,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     if (clouds) clouds.rotation.copy(globe.rotation);
     group.add(globe);
     scene.add(group);
-    bodies.set(entry.id,{ entry, position, group, globe, clouds, atmosphere, rings, ringAxis });
+    bodies.set(entry.id,{ entry, position, group, globe, clouds, atmosphere, rings, ringAxis, station });
   }
 
   async function load(id, high = false) {
@@ -472,6 +556,10 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
         ));
         body.clouds.material.uniforms.cloud.value = uniforms.cloud.value;
       } else if (body.rings) uniforms.rings.value = await textures.get('ring');
+      else if (map==='mars'&&high) {
+        uniforms.normalMap.value=await textures.get('mars-mola-normal',false);
+        uniforms.measuredTerrain.value=1;
+      }
       requestFrame();
     })().catch(() => {}).finally(() => pending.delete(key));
     pending.set(key,loading);
@@ -491,7 +579,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           globe.material.uniforms.clock.value=time;
           align(body,days,0);
         }
-        if(entry.marker) globe.rotation.set(time*.09,time*.16,.38);
+        if(body.station) body.station.rotation.set(.38,time*.047+.96,.24);
         const physical=physicalBodies[entry.id];
         if (physical) {
           displayOrbit(entry.id,days,position,trueScale);
@@ -525,11 +613,18 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     },
     dispose() {
       halo.dispose();
-      for (const { group } of bodies.values()) group.traverse((object) => {
-        object.material?.dispose();
-        if (object.geometry && ![geometry, front, small, oblate, smallOblate].includes(object.geometry)) object.geometry.dispose();
-      });
-      geometry.dispose(); front.dispose(); small.dispose(); oblate.dispose();smallOblate.dispose();black.dispose();
+      const geometries=new Set([geometry,front,small,oblate,smallOblate]);
+      const materials=new Set();
+      for (const { group,station } of bodies.values()) {
+        station?.userData.texture.dispose();
+        group.traverse((object)=>{
+          if(object.material) materials.add(object.material);
+          if(object.geometry) geometries.add(object.geometry);
+        });
+      }
+      for(const material of materials) material.dispose();
+      for(const shape of geometries) shape.dispose();
+      black.dispose();
     },
   };
 }

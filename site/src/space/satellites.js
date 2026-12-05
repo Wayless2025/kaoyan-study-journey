@@ -44,7 +44,8 @@ export function createSatellites(world, planets, records, textures, redraw) {
 
   const materials=palette.map((color)=>new THREE.MeshLambertMaterial({color,vertexColors:true}));
   const closeMaterials=palette.map((color)=>{
-    const material=new THREE.MeshLambertMaterial({color:new THREE.Color(color).lerp(new THREE.Color(0xffffff),.65),vertexColors:true});
+    const material=new THREE.MeshStandardMaterial({color:new THREE.Color(color).lerp(new THREE.Color(0xffffff),.65),
+      vertexColors:true,roughness:.94,metalness:0});
     material.onBeforeCompile=(shader)=>{
       shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
         '#include <map_fragment>\nfloat dust = dot(diffuseColor.rgb,vec3(.25,.63,.12)); diffuseColor.rgb = mix(diffuseColor.rgb,vec3(dust),.54);');
@@ -57,12 +58,28 @@ export function createSatellites(world, planets, records, textures, redraw) {
   focus.visible=false;
   world.add(focus);
   const loaded=new Set();
+  let texturedClusters=false;
+  function loadClusters() {
+    if(texturedClusters) return;
+    texturedClusters=true;
+    for(const [index,texture] of ['moon-orbit','enceladus-orbit','mercury-low','moon-orbit'].entries()) {
+      textures.get(texture).then((map)=>{
+        materials[index].map=map;
+        materials[index].needsUpdate=true;
+        redraw();
+      }).catch(()=>{});
+    }
+  }
+
   function loadClose(index) {
     if(loaded.has(index)) return;
     loaded.add(index);
     const material=closeMaterials[index];
     textures.get(['moon-lroc','enceladus','mercury','moon-lroc'][index]).then((map)=>{
       material.map=map;material.needsUpdate=true;redraw();
+    }).catch(()=>{});
+    if(index===0 || index===3) textures.get('moon-lola-normal',false).then((normalMap)=>{
+      material.normalMap=normalMap;material.needsUpdate=true;redraw();
     }).catch(()=>{});
   }
   const dummy=new THREE.Object3D();
@@ -125,6 +142,7 @@ export function createSatellites(world, planets, records, textures, redraw) {
   function draw(time, active, show) {
     const selected=bodies.get(active);
     observing=selected;
+    if(show && (selected || clusters.has(active))) loadClusters();
     visibleCount=0;
     focus.visible=Boolean(selected) && show;
     for (const [id,{entries,meshes,dots,lanes,starRadius}] of clusters) {
@@ -200,8 +218,30 @@ export function createSatellites(world, planets, records, textures, redraw) {
     return best;
   }
 
+  function illuminate(active, body, distance) {
+    if(!body?.entry.subject) return;
+    const uniforms=body.globe.material.uniforms;
+    uniforms.casterCount.value=0;
+    if(!active) return;
+    const cluster=clusters.get(body.entry.id);
+    const angularRadius=Math.asin(695700/(distance*astronomicalUnitKm));
+    solarDirection.copy(origin).sub(body.position).normalize();
+    uniforms.solarDisc.value=angularRadius;
+    for(const moon of cluster.entries) {
+      if(!moon.visible) continue;
+      planetDirection.copy(moon.position).sub(body.position);
+      const axial=planetDirection.dot(solarDirection);
+      if(axial<=0) continue;
+      const radial=planetDirection.addScaledVector(solarDirection,-axial).length();
+      if(radial>body.entry.radius+moon.orbit.size+angularRadius*axial) continue;
+      const slot=uniforms.casterCount.value++;
+      uniforms.satelliteShadow.value[slot].set(moon.position.x,moon.position.y,moon.position.z,moon.orbit.size);
+      if(slot===3) break;
+    }
+  }
+
   draw(0,'home',false);
-  return {bodies, draw, pick,
+  return {bodies, draw, pick, illuminate,
     starDistances(distances) {
       for(const [id,cluster] of clusters) {
         cluster.starRadius=Math.asin(695700/(distances.get(id)*astronomicalUnitKm));

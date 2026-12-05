@@ -10,10 +10,15 @@ export const workDate = (record) => record.examDate || record.date || '';
 export const learningRecord = (record) => record.kind==='学习记录' || record.kind==='历程记录';
 
 export function workTitle(record) {
-  if (record.score==null) return record.title;
   const scoreWithLimit=record.max==null ? '' : `${record.score}/${record.max}`;
-  const suffix=[record.scoreExpression,scoreWithLimit,`${record.score}分`].find((text)=>text&&record.title.endsWith(text));
-  return suffix ? record.title.slice(0,-suffix.length).trim() || record.title : record.title;
+  const grade=record.score==null ? '' : `${record.score}分`;
+  const suffix=[record.scoreExpression,scoreWithLimit,grade].find((text)=>text&&record.title.endsWith(text));
+  const title=suffix ? record.title.slice(0,-suffix.length).trim() : record.title;
+  if(record.time==null) return title || record.title;
+  const hours=Math.floor(record.time/60), minutes=record.time%60;
+  const hourFormat=hours ? `${hours}h${minutes ? `${minutes}min` : ''}` : '';
+  const duration=[hourFormat,`${record.time}分钟`,`${record.time}min`].find((text)=>text&&title.toLowerCase().endsWith(text));
+  return (duration ? title.slice(0,-duration.length).trim() : title) || record.title;
 }
 
 export function matches(record, filters) {

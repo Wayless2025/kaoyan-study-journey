@@ -10,8 +10,8 @@ const places=new Map([
   ['math',{name:'数学',tag:'陨石高原',subject:'数学'}],
   ['computing',{name:'408',tag:'环面观测站',subject:'408'}],
   ['exam',{name:'初试',tag:'核心恒星'}],
-  ['trail',{name:'航迹',tag:'背诵打卡'}],
-  ['logs',{name:'日志',tag:'备考日记'}],
+  ['trail',{name:'航迹',tag:'航行轨迹',title:'背诵打卡'}],
+  ['logs',{name:'日志',tag:'日志中继站',title:'备考日记'}],
 ]);
 const labels=new Map();
 const status=$('view-status');
@@ -207,7 +207,7 @@ function applyState(id) {
   context.hidden=!record;
   if(record || place) {
     $('brief-tag').textContent=record ? `${record.subject} / ${record.orbitGroup}` : place.tag;
-    $('brief-title').textContent=record ? workTitle(record) : place.subject || (id==='exam' ? '初试' : place.tag);
+    $('brief-title').textContent=record ? workTitle(record) : place.subject || place.title || (id==='exam' ? '初试' : place.tag);
     $('brief-summary').textContent=describe(id);
     if(record) {
       const motion=graphics?.satellitePeriod(id);

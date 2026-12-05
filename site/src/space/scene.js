@@ -104,6 +104,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   const pointers = new Map();
   let drag=null;
   let pinch=0;
+  let hoverProbe=null, hoverTime=0;
   let offsetX=Infinity, offsetY=Infinity;
   const quality = new Quality(size,onQuality,/swiftshader|llvmpipe|software|warp/i.test(gpu));
   const planets = createWorlds(world,assets,schedule);
@@ -187,6 +188,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     const solarAngle=Math.atan2(-target.x,-target.z);
     if (item.entry.subject) return circularCamera(target,solarAngle+yaw+.59,pitch,radius*(mobile.matches?10.6:7.5)*zoom,
       mobile.matches ? -.04 : -.115,mobile.matches ? -.1 : .01);
+    if(item.entry.marker) return circularCamera(target,solarAngle+yaw+.69,pitch,radius*5.85*zoom,mobile.matches ? 0 : -.19);
     return circularCamera(target,yaw,pitch,radius*4.6*zoom,mobile.matches ? 0 : -.2);
   }
 
@@ -293,6 +295,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     }
     satellites.starDistances(physicalDistances);
     satellites.draw(day-epochDay, active, inSpace&&scaleBlend<.26);
+    const currentParent=satellites.bodies.get(active)?.parent.entry.id ?? active;
+    for(const id of physicalDistances.keys()) satellites.illuminate(id===currentParent,
+      planets.bodies.get(id),physicalDistances.get(id));
     controller.update(dt,desired(active),!motion.matches,avoid);
     if (Math.abs(offsetX-controller.offsetX)>.00012 || Math.abs(offsetY-controller.offsetY)>.00012) {
       offsetX=controller.offsetX; offsetY=controller.offsetY;
@@ -320,6 +325,11 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     for(const {entry,group} of planets.bodies.values())group.visible=(entry.id==='english'||inSpace)&&(!entry.marker||scaleBlend<.7);
     renderer.render(world,camera);
     layoutLabels();
+    if(hoverProbe && !drag && !controller.flying && timestamp-hoverTime>100) {
+      hoverTime=timestamp;
+      const next=hit(hoverProbe);
+      if((next ?? null)!==highlighted) reportHover(next,hoverProbe);
+    }
     if (!motion.matches || controller.flying || drag || orbitalPlaying) schedule();
   }
 
@@ -350,7 +360,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   }
 
   function reportHover(id,event) {
-    highlighted=id;
+    highlighted=id ?? null;
     canvas.classList.toggle('picking',Boolean(id));
     onHover(id,{x:event.clientX,y:event.clientY});
   }
@@ -358,6 +368,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   canvas.addEventListener('pointerdown',(event)=>{
     if(event.button!==0 && event.pointerType!=='touch') return;
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    hoverProbe=null;
+    reportHover(null,event);
     if(pointers.size===2){
       const [a,b]=[...pointers.values()];
       pinch=Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
@@ -378,7 +390,11 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     }
     if (!drag) {
       hover.set(event.clientX/width*2-1,event.clientY/height*2-1);
-      if(active!=='home') reportHover(hit(event),event);
+      if(active!=='home' && event.pointerType!=='touch') {
+        hoverProbe={clientX:event.clientX,clientY:event.clientY};
+        hoverTime=performance.now();
+        reportHover(hit(event),event);
+      }
       schedule(); return;
     }
     if(controller.flying || ['home','trail'].includes(active)) return;
@@ -404,6 +420,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   canvas.addEventListener('pointerup',release,events);
   canvas.addEventListener('pointercancel',release,events);
   canvas.addEventListener('pointerleave',(event)=>{
+    hoverProbe=null;
     hover.set(0,0);
     reportHover(null,event);
     schedule();
@@ -457,6 +474,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     if(byPlanet.get(active)?.subject) subjectViews.set(active,{yaw,pitch,zoom});
     active=id;
     hover.set(0,0);
+    hoverProbe=null;
+    highlighted=null;
     if(id==='map') ({yaw,pitch,distance}=overview);
     else ({yaw,pitch,zoom}=subjectViews.get(id) ?? {yaw:.22,pitch:id==='computing' ? .87 : .44,zoom:id==='computing' ? .93 : 1});
     if(byPlanet.has(id)) planets.load(id,quality.tier>0);
@@ -506,6 +525,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
         report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,ephemerisAt(id,day)]));
         report.renderedBodies=Object.fromEntries(markerBodies.map(({entry,position,group})=>[entry.id,
           {position:position.toArray(),radius:entry.radius*group.scale.x}]));
+        report.shadowCasters=Object.fromEntries([...physicalDistances.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.casterCount.value]));
       }
       return report;
     },

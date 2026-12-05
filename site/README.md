@@ -59,12 +59,13 @@ npm run serve
 - [Splatlas](https://splatlas.space/) 展示了太阳照明、星环和真实地貌的重要性。此处使用有明确授权的行星纹理与本项目 Shader，以控制浏览器成本。
 - [Codrops 的 3D 动效案例](https://tympanus.net/codrops/2025/11/19/how-to-build-cinematic-3d-scroll-experiences-with-gsap/) 提供了镜头与排版统一的参考。本站直接以真实时间差控制轨迹，保留浏览器默认键盘行为。
 - 卫星共享几何与材质，场景只在选中时加载对应近景表面纹理。实例化用于限制绘制调用数。[Three.js InstancedMesh](https://threejs.org/docs/pages/InstancedMesh.html)
+- 实跑 Three.js 的法线贴图与光泽材质示例，结合 NASA 摄影确定地表、边缘和暗部的曝光关系。作品索引与空间标签分别使用同一套银白、暖灰和深空底色，缩放和日期等控件仍由 HTML 提供。[Three.js 法线贴图示例](https://threejs.org/examples/webgl_materials_normalmap_object_space.html) · [Igloo 创作团队案例](https://www.awwwards.com/igloo-inc-case-study.html)
 
 ### 天体运动与显示比例
 
 - 默认以配置中的初试日北京时间正午为星历基准，时间航行使用所选日的北京时间正午。背景模拟以每个现实秒约 216 个模拟秒平缓推进。行星轴向和自转使用 IAU 主项参数。[NAIF PCK00011](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc)
 - 行星中心取自 Horizons，以太阳为原点，使用 J2000 黄道坐标。表格为 2026 年 1 月 1 日至 2028 年 1 月 2 日的逐日位置和速度，采用 Hermite 插值，表外使用 JPL 长期轨道要素近似。轨道参考线由该日的位置和速度计算。[Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html) · [JPL 轨道要素](https://ssd.jpl.nasa.gov/planets/approx_pos.html)
 - 「观测比例」保留方向、偏心率和相对相位，并拉开各行星和卫星的视觉尺度。「等比例」把日心距离与行星直径用同一倍率绘制，并叠加用于定位的光点。点「播放公转」可按 1 秒模拟 7 天浏览约一个地球年，随时暂停或回到基准日。公转播放和备考时间轴各自有独立控制。
-- 学习卫星、日志站和打卡轨迹属于项目的虚拟天体。学习卫星按母星的引力参数与开普勒周期运行，采用稳定的系列轨道。模型包含日蚀估计、环外近地点约束和近同步自转。各记录之间的相互摄动不纳入计算。[JPL 行星物理参数](https://ssd.jpl.nasa.gov/planets/phys_par.html) · [土星环资料](https://science.nasa.gov/saturn/facts/)
+- 学习卫星、日志站和打卡轨迹属于项目的虚拟天体。学习卫星按母星的引力参数与开普勒周期运行，采用稳定的系列轨道。模型包含日蚀估计、有限太阳视直径下的卫星投影、环外近地点约束和近同步自转。各记录之间的相互摄动不纳入计算。[JPL 行星物理参数](https://ssd.jpl.nasa.gov/planets/phys_par.html) · [土星环资料](https://science.nasa.gov/saturn/facts/)
 
 素材和授权见 [素材与许可证](素材与许可证.md)。完整检查数据见 [验收记录](验收记录.md)。
