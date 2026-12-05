@@ -38,6 +38,11 @@ export class Timeline {
 
   get open() {return !this.panel.hidden;}
 
+  suspend(value) {
+    if(value)this.pause();
+    this.panel.style.visibility=value ? 'hidden' : '';
+  }
+
   show() {
     this.panel.hidden=false;
     this.toggle.setAttribute('aria-expanded','true');

@@ -4,9 +4,10 @@
 
 ## 观测与学习记录
 
-- 默认以当前时刻显示太阳系。地球近轨可观测月球、国际空间站和哈勃空间望远镜，水星近轨可查看贝皮科伦坡号，火星近轨有火卫一、火卫二与火星勘测轨道飞行器，土星近轨展示土卫一、土卫二和土卫六。轨迹取自 JPL、NASA 和 CelesTrak 的公开数据，页面以位置和速度插值计算。近轨视图压缩天体间距并放大小型航天器。地图「等比例」采用统一比例。[JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) · [NASA 国际空间站星历](https://nasa-public-data.s3.amazonaws.com/iss-coords/current/ISS_OEM/ISS.OEM_J2K_EPH.txt) · [CelesTrak 哈勃轨道](https://celestrak.org/NORAD/elements/table.php?FORMAT=2le&GROUP=science)
+- 星图默认进入「学习宇宙」，保留当前时刻的行星星历，同时显示真实作品对应的示意轨道。「电影观测」保留天体观测比例、隐藏学习航标。「真实比例」统一换算天体半径和日心距离，背景星光和位置指示保留屏幕曝光与尺寸调整。
+- 地球近轨可观测月球、国际空间站和哈勃空间望远镜，水星近轨可查看贝皮科伦坡号，火星近轨有火卫一、火卫二与火星勘测轨道飞行器，土星近轨展示土卫一、土卫二和土卫六。轨迹取自 JPL、NASA 和 CelesTrak 公开数据，页面以位置和速度插值计算。近轨视图默认压缩天体间距并放大小型航天器。[JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) · [NASA 国际空间站星历](https://nasa-public-data.s3.amazonaws.com/iss-coords/current/ISS_OEM/ISS.OEM_J2K_EPH.txt) · [CelesTrak 哈勃轨道](https://celestrak.org/NORAD/elements/table.php?FORMAT=2le&GROUP=science)
 - 「观测影像」接入 DSCOVR 的地球全盘影像、毅力号原图和 SDO 的太阳极紫外影像。地球和火星影像显示拍摄时间，实时访问异常时使用标有时间的站点缓存。土星入口指向卡西尼号历史观测，水星入口指向 ESA 任务速览。[NASA EPIC](https://epic.gsfc.nasa.gov/) · [NASA 毅力号原图](https://mars.nasa.gov/mars2020/multimedia/raw-images/) · [NASA SDO](https://sdo.gsfc.nasa.gov/data/) · [ESA 贝皮科伦坡号任务速览](https://bepicolombo.esac.esa.int/bscs-qla/home)
-- 「学习标记」显示备考记录的位置。成绩观测和时间航行也会进入学习模式。每篇记录仍可通过原链接打开。学习标记使用档案的分组与日期，天体观测使用公开星历的有效区间。
+- 学科近轨的「学习标记」默认开启，可随时隐藏。选中月球、航天器或毅力号驻点时，学习航标隐去以留出观测画面。只有进入「时间航行」时，天文场景才随学习日期回放，近期云层和航天器样本在历史回放中停用。
 - 远景的 12,316 颗恒星按 Hipparcos 的位置、星等、色指数、自行和视差逐颗绘制。银河柔光采用 NASA 星空资料。太阳系内运动产生的恒星视差很小，近景天体提供航行中的空间层次。[ESA Hipparcos 星表](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=I%2F239%2Fhip_main) · [NASA SVS 星空资料](https://svs.gsfc.nasa.gov/4851/)
 - 恒星颜色用 B−V 色指数估算色温，将近似黑体谱积分到 CIE XYZ 后转换为屏幕颜色。亮度仍由星表的视星等控制。[Ballesteros 色温估计](https://arxiv.org/abs/1201.1809) · [CIE 色匹配函数拟合](https://jcgt.org/published/0002/02/01/)
 - 星光曝光随视野中行星的大小、相位、几何反照率与日心距离平滑变化，飞到较暗的视角时可见度逐渐提高。[NASA 几何反照率表](https://ntrs.nasa.gov/api/citations/20205010996/downloads/20205010996%20-%20poster-Harman_Retrospective_Observations.pdf#page=1)
@@ -14,7 +15,14 @@
 - 在「观测天体」里选中目标后可播放轨迹，速度随天体周期调整。回放显示北京时间并在公开星历的连续段末尾暂停，可以一键回到当前时刻。
 - 国际空间站和哈勃的「地面航迹」把各采样时刻的轨道点换算到地固坐标，沿地球表面描出星下点经过的位置。空心标记随当前或者回放时刻移动。[NGA WGS 84](https://earth-info.nga.mil/?action=wgs84&dir=wgs84)
 - 火星的「毅力号地面位置」飞向 NASA 行进地图公布的最近驻点，显示其经纬度和火星日。观测影像继续标注各张照片的拍摄日期。[NASA 毅力号行进地图](https://science.nasa.gov/mission/mars-2020-perseverance/location-map/)
-- 近轨的「真实间距」使选定行星的半径与卫星到行星中心的距离采用同一换算倍率，旁边显示星历的公里数。放大后的航天器和部分小卫星便于观察，整幅星图的「等比例」另有统一的日心尺度。
+- 近轨的「真实间距」使选定行星的半径与卫星到行星中心的距离采用同一换算倍率，旁边显示星历的公里数。放大后的航天器和部分小卫星便于观察，整幅星图的「真实比例」使用统一的日心尺度。JPL 数值星历采用日心 J2000 黄道参考面，位置和速度使用 AU 与 AU／日。
+
+## 视觉设计
+
+- 首页以地球的晨昏线、海面反射与薄大气层组织画面。地形、云层和城市灯光沿用各自的公开观测数据或参考纹理。海面反射、近地大气透射和屏幕曝光采用实时渲染近似。太阳图以极紫外观测映射到可见色。[NASA 轨道摄影](https://svs.gsfc.nasa.gov/31347/)
+- 月球近景保留地月同框，空间站与哈勃分别按照母星相对方位、航天器尺寸和太阳方向取景。土星用环带建立画面纵深。日志中继站采用 NASA 的 TDRS 模型，属于个人档案的叙事地点。
+- 学习航标按合集共享低饱和颜色。近景只加载一份岩质网格，作品 ID 决定其自转初相与外形比例。成绩模式独立使用蓝至金的标尺，其他记录留在原位。考试档案打开时，相机给桌面侧栏或手机底部档案留出空间。
+- 画面以深空黑、银白和低饱和暖光为主。真实观测入口、学习航标和日期提示均使用中文标签。单次档案优先展示分数、作答日期与原图，任务档案统一处理检索、筛选和缩略图。
 
 ## 运行
 
@@ -38,7 +46,7 @@ npm run serve
 | `src/space/scene.js` | 一个 Three.js 场景和渲染循环，J2000 星空、可切换比例的观测星图、真实日期的打卡航迹 |
 | `src/space/ephemeris.js` | 运动插值、开普勒方程、天体朝向、卫星周期和食相计算 |
 | `src/space/ephemeris-vectors.json` | 四颗行星日心黄道坐标与速度，单位 AU 与 AU/日 |
-| `src/space/satellites.js` | 远景光点、近景实例化卫星、试卷系列椭圆轨道、蚀相和近景地貌 |
+| `src/space/study-markers.js`、`models.js` | 按合集组织光点和轨道，点选时加载岩质网格，共用按需模型解码 |
 | `src/records.js` | 共享筛选、日期优先级、作品链接与确定性的轨道参数 |
 | `src/timeline.js` | 读取真实作品、打卡和日记日期，支持跳转、逐日回放和打开当天记录 |
 | `src/space/flight.js` | 按时间更新的可中断相机轨迹、速度衔接、四元数插值、跳过与回到原星图 |
@@ -51,13 +59,13 @@ npm run serve
 | `scripts/build.mjs` | 将 HTML 层与动态加载的三维模块打包，并保留许可证 |
 
 - 作品归档继续使用现有的 `archive-manifest.json`。构建按作品 ID 去重、生成空间索引并检查原图路径。新作品归档并提交后，GitHub Actions 会核验并部署，学习标记随数据自动出现。
-- 构建将原图按需发布到同源静态站，打开档案后才请求图片。发布包内为这些图片预留 300 MiB，超出时沿用原仓库图片链接。Git 中仍共用同一份原图。
-- 「学习标记」为四科作品提供光点与停靠点。真题、模拟卷、专项和错题各有轨道带，「开始冲刺」为学习航标。标记沿稳定的系列轨道运行，位置包含基于母星引力及 J₂ 的简化进动。选择作品时以八面体框标出停靠点。历程类作品仍可在时间轴与任务档案中查阅。[NASA 轨道摄动公式](https://ntrs.nasa.gov/citations/20010084958) · [NASA 行星引力参数](https://nssdc.gsfc.nasa.gov/planetary/planetfact.html) · [Cassini 土星引力测量](https://pds-atmospheres.nmsu.edu/data_and_services/atmospheres_data/Cassini/sci-saturn.html)
+- 构建从已有原图生成 176×192 的 WebP 封面。详细档案打开后才请求原图。发布包内为原图预留 300 MiB，超出时使用原仓库地址。Git 中仍共用同一份原图。
+- 「学习标记」为四科作品提供光点与停靠点。真题、模拟卷、专项和错题各有轨道带，「开始冲刺」为学习航标。标记沿稳定的系列示意轨道运行，包含基于母星引力及 J₂ 的简化进动。历程类作品仍可在时间轴与任务档案中查阅。[NASA 轨道摄动公式](https://ntrs.nasa.gov/citations/20010084958) · [NASA 行星引力参数](https://nssdc.gsfc.nasa.gov/planetary/planetfact.html) · [Cassini 土星引力测量](https://pds-atmospheres.nmsu.edu/data_and_services/atmospheres_data/Cassini/sci-saturn.html)
 - 时间航行优先使用实际作答日期，缺失时按公开发布日显示标记。作品详情仍分别展示作答日、发布日和用时。打卡和日记保留其所属学习日。
 - 星图可以展开「航行目录」，飞抵学科后可以展开「查找考试记录」，筛选与星图联动。作品地址 `#work/作品ID` 可直接进入停靠点，`#record/作品ID` 可分享档案。按 `/` 进入快速搜索。
 - 背诵航迹的每个点对应一条真实学习日记录，空间路径为艺术映射。每个应用保留自己的数量口径。
 - 成绩曲线按科目、训练种类、系列及相同满分分组，以发布日排序。
-- 学科近轨的成绩观测用蓝至金表示同组的得分比例，选择系列后只寻找该系列可比的记录。数三的原始表达式另列出，如 `145-5` 对应得分 140、适用满分 145。
+- 学科近轨使用下拉框选择可比较的成绩口径，包括整卷和不同专项。阅读单篇、整套和二刷各有自己的分组。数三的原始表达式单独显示，如 `145-5` 对应得分 140、适用满分 145。
 - WebGL 内容按需加载，首屏使用低阶地表，桌面有条件升级 4K 主贴图。后三科采用低阶和近轨两级贴图，远处几何随画质降级。
 - 首次展现后在空闲帧尝试预编译即将访问的材质。切到归档面板、后台标签和减少动态效果时，会暂停或改用按需重绘。
 - 软件渲染会降低 DPR、大气采样及可见星点数量，并关掉漫射星云底图。学习标记用批量光点绘制。用户也能手动调档，或直接通过归档面板查看内容。
@@ -77,7 +85,7 @@ npm run serve
 - 公转时，太阳照明随实际日心距离的平方反比变化。各行星的镜头曝光以本身的轨道半长轴为参考，保留地貌细节与同一行星接近或远离太阳时的变化。[NASA JPL 太阳照明与距离](https://www.jpl.nasa.gov/edu/resources/lesson-plan/calculating-solar-power-in-space/)
 - 土星环用 Cassini UVIS 的径向法向光学厚度计算透光率和环影。视角在向阳面与背阳面之间变换时，着色器分别计算单次反射和透射。径向贴图由 `scripts/build-ring-profile.py` 从四份 PDS 数据表生成，构建时直接读取已保存的 WebP。源数据和配色见 [素材与许可证](素材与许可证.md)。[NASA《The Rings of Saturn》](https://www.nasa.gov/wp-content/uploads/2018/03/rings-of-saturn-2018-review-chapter.pdf)
 - 初试恒星优先将 SDO AIA 30.4 nm 的最近观测投到向地一侧。按拍摄时的地球星历方向与太阳极轴配准，观测影像页单独标注投影数据的拍摄时间。背面、历史回放或观测过期时采用历史极紫外全太阳图，差速旋转采用光球多普勒观测的纬度模型。[Helioviewer API](https://api.helioviewer.org/docs/v2/) · [NASA SVS 全太阳图](https://svs.gsfc.nasa.gov/30362) · [Snodgrass 与 Ulrich 的太阳自转研究](https://articles.adsabs.harvard.edu/pdf/1990ApJ...351..309S)
-- 飞抵行星或太阳后，背景行星按相对当前母星的实际距离与半径确定视大小。目标近景采用观测比例，星图的「等比例」保持统一距离换算。远处学科的学习标记随运镜隐去，回到星图后恢复。
+- 飞抵行星或太阳后，背景行星按相对当前母星的实际距离与半径确定视大小。目标近景采用观测比例，星图的「真实比例」保持统一距离换算。远处学科的学习标记随运镜隐去，回到学习星图后恢复。
 - 火星大气采用可见尘埃的简化高度分布和前向散射近似。逆光时太阳方向附近偏蓝，普通视角以暖色尘埃为主。[NASA 火星彩色日落观测](https://science.nasa.gov/photojournal/color-variations-in-the-sky-at-sunset/) · [火星大气的前向散射测量](https://pmc.ncbi.nlm.nih.gov/articles/PMC12448084/)
 - 水星地表使用 Hapke 反射近似，参数来自 MESSENGER 广角相机 E、D、C 滤波器。在近零相角时呈现颗粒表面的对日增亮。保留电影化曝光与观测贴图的纹理。[NASA PDS 水星光度参数](https://pds.nasa.gov/ds-view/pds/viewProfile.jsp?dsid=MESS-H-MDIS-5-RDR-RTM-V1.0)
 - 实跑 Three.js 的法线贴图与光泽材质示例，结合 NASA 摄影确定地表、边缘和暗部的曝光关系。作品索引与空间标签分别使用同一套银白、暖灰和深空底色，缩放和日期等控件仍由 HTML 提供。[Three.js 法线贴图示例](https://threejs.org/examples/webgl_materials_normalmap_object_space.html) · [Igloo 创作团队案例](https://www.awwwards.com/igloo-inc-case-study.html)

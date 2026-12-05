@@ -13,7 +13,7 @@ const places=new Map([
   ['computing',{name:'408',tag:'环面观测站',subject:'408'}],
   ['exam',{name:'初试',tag:'太阳 · 极紫外观测'}],
   ['trail',{name:'航迹',tag:'航行轨迹',title:'背诵打卡'}],
-  ['logs',{name:'日志',tag:'日志中继站',title:'备考日记'}],
+  ['logs',{name:'日志',tag:'日志中继站 · 叙事场景',title:'备考日记'}],
 ]);
 const labels=new Map();
 const status=$('view-status');
@@ -23,6 +23,7 @@ const orbitTime=new Intl.DateTimeFormat('zh-CN',{
 });
 const distanceText=new Intl.NumberFormat('zh-CN',{maximumFractionDigits:0});
 const scopes=new Map();
+const scoreChoices=new Map();
 let mode='auto';
 let graphics=null;
 let state='home', target='home', pending=0, cutoff='';
@@ -30,8 +31,8 @@ let store, archive, timeline, byTarget;
 let drawerContext='';
 let recordCloseHash='';
 let scoresVisible=false;
-let studyMarkers=false;
-let exactScale=false;
+let localStudy=true;
+let mapMode='study';
 let pendingAction;
 let orbitalPlaying=false;
 let orbitalDate='';
@@ -54,7 +55,7 @@ function describe(id) {
     const entries=store.practices.filter((item)=>item.subject===place.subject && (!cutoff || (workDate(item) && workDate(item)<=cutoff)));
     const recent=entries.find((item)=>item.score!==null);
     const distance=graphics?.distanceToSun(id);
-    return `${entries.length} 篇学习记录${recent ? ` · 最近 ${score(recent)}` : ''}${Number.isFinite(distance) ? ` · 距日 ${distance.toFixed(3)}\u00a0AU` : ''}`;
+    return `${entries.length} 篇学习记录${recent ? ` · 最近${recent.part || recent.kind} ${score(recent)}` : ''}${Number.isFinite(distance) ? ` · 距日 ${distance.toFixed(3)}\u00a0AU` : ''}`;
   }
   if(id==='trail') return `${store.trail.length} 个打卡日 · ${store.checkinImageCount} 张图片`;
   if(id==='logs') return `${store.logs.length} 篇备考日记`;
@@ -85,26 +86,54 @@ function filterSpace() {
   const scope=scopes.get(subject);
   const ids=scope ? new Set(store.practices.filter((record)=>matches(record,{...scope,subject})).map(({id})=>id)) : null;
   graphics?.filter(cutoff,scope?.series || '',ids);
-  graphics?.studyMarkers(studyMarkers || scoresVisible);
-  const comparable=subject && scoresVisible ? observationGroup(subject,scope?.series) : null;
+  const map=state==='map';
+  const visible=map ? mapMode==='study' : Boolean(subject && (localStudy || scoresVisible || cutoff));
+  graphics?.studyMarkers(visible);
+  const compare=scoresVisible && Boolean(places.get(state)?.subject);
+  const cohorts=compare ? observationGroups(subject,ids) : [];
+  const series=$('score-series');
+  const comparable=cohorts.find(({group})=>group===scoreChoices.get(subject)) ?? cohorts[0];
+  series.hidden=!cohorts.length;
+  if(cohorts.length) {
+    series.replaceChildren(...cohorts.map(({group,label,count})=>{
+      const option=el('option',`${label} · ${count} 条`);
+      option.value=group;
+      return option;
+    }));
+    series.value=comparable.group;
+    series.onchange=()=>{scoreChoices.set(subject,series.value);filterSpace();};
+  }
   graphics?.scoreGroup(comparable?.group);
-  $('score-key').hidden=!scoresVisible || !subject;
-  if(scoresVisible && subject) $('score-key').textContent=comparable
-    ? `${comparable.label} · 蓝至金对应 0–100% · 灰色为其他记录`
-    : '当前系列缺少同满分的完整练习';
+  $('score-key').hidden=!compare;
+  if(compare) $('score-key').textContent=comparable
+    ? '得分率从蓝色到金色对应 0–100%。灰色为其他记录。'
+    : '当前筛选下没有两条以上同类同满分的练习。';
   const count=cutoff ? [...byTarget.values()].filter((record)=>workDate(record) && workDate(record)<=cutoff).length : byTarget.size;
-  $('chart-count').textContent=studyMarkers || scoresVisible || cutoff ? `${count} 个学习标记` : '太阳系 · 当前观测时刻';
-  const visible=studyMarkers || scoresVisible || Boolean(cutoff);
-  for(const id of ['study-view','local-study']) $(id).setAttribute('aria-pressed',String(visible));
-  $('observed-orbits').hidden=visible || !graphics || !places.get(state)?.subject;
+  $('chart-count').textContent=mapMode==='study' ? `${count} 个学习航标` : '太阳系';
+  $('local-study').setAttribute('aria-pressed',String(visible && !map));
+  $('observed-orbits').hidden=Boolean(cutoff) || !graphics || !places.get(state)?.subject;
   updateMapCaption();
   if(places.get(state)?.subject) $('brief-summary').textContent=describe(state);
 }
 
 function updateMapCaption() {
-  const date=orbitalDate || cutoff || (studyMarkers || scoresVisible ? store.examDate : beijingDay());
-  $('map-scale').textContent=exactScale ? `${date} · 同一比例 · 光点辅助定位` : `${date} · JPL 星历 · 观测比例`;
-  $('orbit-clock').hidden=state!=='map' || !exactScale || timeline?.open || !graphics;
+  const date=orbitalDate || cutoff || beijingDay();
+  const caption=mapMode==='exact' ? 'JPL 星历 · 同一尺度 · 光点辅助定位'
+    : mapMode==='study' ? 'JPL 星历 · 观测比例 · 学习轨道为示意' : 'JPL 星历 · 观测比例';
+  $('map-scale').textContent=`${date} · ${caption}`;
+  $('orbit-clock').hidden=state!=='map' || mapMode!=='exact' || timeline?.open || !graphics;
+}
+
+function setMapMode(value) {
+  if(mapMode===value)return;
+  mapMode=value;
+  if(value!=='exact')setOrbitalPlayback(false,true);
+  if(value!=='study' && timeline.open)timeline.close();
+  for(const [name,id] of [['study','study-view'],['cinema','cinema-view'],['exact','scale-view']]) {
+    $(id).setAttribute('aria-pressed',String(name===value));
+  }
+  graphics?.trueScale(value==='exact');
+  filterSpace();
 }
 
 function setOrbitalPlayback(playing, reset=false) {
@@ -120,17 +149,19 @@ function setOrbitalPlayback(playing, reset=false) {
   updateMapCaption();
 }
 
-function observationGroup(subject,series) {
+function observationGroups(subject,ids) {
   const counts=new Map();
   for (const record of store.practices) {
-    if (record.subject!==subject || record.score==null || !record.max || record.part ||
-      !['真题','模拟题'].includes(record.kind) || (series && record.orbitGroup!==series) ||
+    if (record.subject!==subject || record.score==null || !record.max ||
+      !['真题','模拟题'].includes(record.kind) || (ids && !ids.has(record.id)) ||
       (cutoff && (!workDate(record)||workDate(record)>cutoff))) continue;
-    const entry=counts.get(record.group) || {group:record.group,label:`${record.orbitGroup} / ${record.max} 分制`,count:0};
+    const details=record.group.split(' · ').slice(1,-1).filter((part)=>part!==record.orbitGroup);
+    const names=[record.orbitGroup,...new Set(details)];
+    const entry=counts.get(record.group) || {group:record.group,label:`${names.join(' · ')} / ${record.max} 分制`,count:0};
     entry.count++;
     counts.set(record.group,entry);
   }
-  return [...counts.values()].find(({count})=>count>=2);
+  return [...counts.values()].filter(({count})=>count>=2);
 }
 
 function updateDestinations() {
@@ -210,8 +241,7 @@ function applyState(id) {
   $('chart-copy').hidden=id!=='map';
   $('brief').hidden=!record && !place;
   $('reset-view').hidden=id!=='map'||!graphics;
-  $('scale-view').hidden=id!=='map'||!graphics;
-  $('study-view').hidden=id!=='map'||!graphics;
+  $('map-modes').hidden=id!=='map'||!graphics;
   $('skip-flight').hidden=true;
   $('observation').hidden=!graphics || !place?.subject;
   $('world-tip').hidden=true;
@@ -271,7 +301,7 @@ function fly(id,{writeHistory=true,onArrival}={}) {
     $('observed-orbits').hidden=true;
     $('destinations').open=false;
     $('reset-view').hidden=true;
-    $('scale-view').hidden=true;
+    $('map-modes').hidden=true;
     $('skip-flight').hidden=false;
     $('world-tip').hidden=true;
     $('observation').hidden=true;
@@ -327,18 +357,15 @@ document.addEventListener('click',(event)=>{
 $('history-toggle').onclick=()=>whenReady(()=>{
   if(timeline.open) {timeline.close();return;}
   setOrbitalPlayback(false,true);
+  setMapMode('study');
   timeline.show();
   if(target==='home') fly('map');
 });
 $('skip-flight').onclick=()=>graphics?.skip();
 $('reset-view').onclick=()=>graphics?.reset();
-$('scale-view').onclick=()=>{
-  exactScale=!exactScale;
-  $('scale-view').setAttribute('aria-pressed',String(exactScale));
-  if(!exactScale) setOrbitalPlayback(false,true);
-  updateMapCaption();
-  graphics?.trueScale(exactScale);
-};
+$('scale-view').onclick=()=>setMapMode('exact');
+$('cinema-view').onclick=()=>setMapMode('cinema');
+$('study-view').onclick=()=>setMapMode('study');
 $('orbit-play').onclick=()=>setOrbitalPlayback(!orbitalPlaying);
 $('orbit-reset').onclick=()=>setOrbitalPlayback(false,true);
 document.addEventListener('keydown',(event)=>{
@@ -418,14 +445,13 @@ $('observed-spacing').onclick=(event)=>{
   graphics?.physicalSpacing(exact);
 };
 function toggleStudy() {
-  if(studyMarkers || scoresVisible) {
-    studyMarkers=scoresVisible=false;
+  if(localStudy || scoresVisible) {
+    localStudy=scoresVisible=false;
     $('score-view').setAttribute('aria-pressed','false');
-  } else studyMarkers=true;
-  setOrbitalPlayback(false,true);
+  } else localStudy=true;
   filterSpace();
 }
-$('study-view').onclick=$('local-study').onclick=toggleStudy;
+$('local-study').onclick=toggleStudy;
 $('score-view').onclick=()=>{
   scoresVisible=!scoresVisible;
   $('score-view').setAttribute('aria-pressed',String(scoresVisible));
@@ -452,7 +478,9 @@ async function run() {
   byTarget=new Map(store.practices.filter(({subject})=>subjectOrbits.has(subject)).map((record)=>[workTarget(record.id),record]));
   archive=new Archive(store,{
     onVisibility(paused,detail){
-      if(paused) timeline.pause();
+      timeline.suspend(paused);
+      if(paused && orbitalPlaying)setOrbitalPlayback(false);
+      if(paused)graphics?.pauseObserved();
       graphics?.inspect(Boolean(detail));
       graphics?.pause(paused&&!detail);
       if(!paused && !archive.dialog.open && location.hash.startsWith('#record/')) {

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { astronomicalUnitKm, chartUnitsPerAU, eclipseLight, obliquity, physicalBodies, rotationAngles } from './ephemeris.js';
 import { alignSphere } from './frames.js';
 import { createTitanHaze } from './titan-haze.js';
+import { releaseModel } from './models.js';
 
 export const observedCatalog=[
   {id:'moon', parent:'english', name:'月球', radius:1737.4, texture:'moon-lroc', period:27.32*24},
@@ -152,7 +153,7 @@ function spacecraft(id) {
   return group;
 }
 
-export function createObservedOrbits(world, planets, assets, redraw, terrestrialFrame) {
+export function createObservedOrbits(world, planets, assets, redraw, terrestrialFrame, models) {
   const entries=new Map();
   const sphere=new THREE.SphereGeometry(1,48,30);
   const vector=new THREE.Vector3(), previous=new THREE.Vector3();
@@ -203,47 +204,17 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
   }
 
   const detailed=new Set(['iss','hubble','mro','phobos','deimos','mimas']);
-  let decoder,loader;
   function detail(item) {
     if(item.detail || !detailed.has(item.info.id))return;
-    if(!loader)loader=Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/loaders/DRACOLoader.js')])
-      .then(([{GLTFLoader},{DRACOLoader}])=>{
-        if(disposed)throw Error('Disposed renderer');
-        decoder=new DRACOLoader().setDecoderPath('./assets/observation/draco/').setWorkerLimit(2);
-        return new GLTFLoader().setDRACOLoader(decoder);
-      });
-    item.detail=loader.then((gltf)=>gltf.loadAsync(`./assets/observation/${item.info.id}.glb`))
-      .then(({scene:model})=>{
-        if(disposed){release(model);return;}
-        const bounds=new THREE.Box3().setFromObject(model);
-        const height=bounds.getSize(new THREE.Vector3()).length();
-        if(!height){release(model);return;}
-        const centered=new THREE.Group();
-        model.position.sub(bounds.getCenter(new THREE.Vector3()));
-        centered.add(model);
-        centered.scale.setScalar(2/height);
-        item.mesh.visible=false;
-        item.group.add(centered);
-        item.model=centered;
-        item.palette.push(...materialColors(centered));
-        item.appliedLight=undefined;
-        redraw();
-      }).catch(()=>{});
-  }
-
-  function release(mesh) {
-    const geometries=new Set(),materials=new Set(),textures=new Set();
-    mesh.traverse((object)=>{
-      if(object.geometry)geometries.add(object.geometry);
-      for(const material of Array.isArray(object.material) ? object.material : [object.material]) {
-        if(!material)continue;
-        materials.add(material);
-        for(const value of Object.values(material))if(value?.isTexture)textures.add(value);
-      }
-    });
-    for(const geometry of geometries)geometry.dispose();
-    for(const material of materials)material.dispose();
-    for(const texture of textures)texture.dispose();
+    item.detail=models.load(item.info.id).then((centered)=>{
+      if(disposed){releaseModel(centered);return;}
+      item.mesh.visible=false;
+      item.group.add(centered);
+      item.model=centered;
+      item.palette.push(...materialColors(centered));
+      item.appliedLight=undefined;
+      redraw();
+    }).catch(()=>{item.detail=null;item.retryAt=performance.now()+10_000;});
   }
 
   function toDisplay(body, kilometers, exact, physicalSpacing) {
@@ -287,7 +258,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       guide.visible=group.visible && parent===info.parent && tracked===info.id && !exact;
       if(!guide.visible)item.trailStep=null;
       if(!group.visible)continue;
-      if(tracked===info.id)detail(item);
+      if(tracked===info.id && !(item.retryAt>performance.now()))detail(item);
       if(info.texture && !item.texture) {
         item.texture=assets.get(info.texture).then((texture)=>{
           if(disposed)return;
@@ -413,12 +384,11 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     groundFootprint(){return ground.visible ? subpoint.position.toArray() : null;},
     available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
     disposed=true;
-    decoder?.dispose();
     world.remove(ground);
     for(const object of [subpoint,groundLine]){object.geometry.dispose();object.material.dispose();}
     const geometries=new Set([sphere]),materials=new Set();
     for(const {group,guide,model} of entries.values()) {
-      if(model){model.removeFromParent();release(model);}
+      if(model){model.removeFromParent();releaseModel(model);}
       world.remove(group,guide);
       group.traverse((object)=>{
         if(object.geometry)geometries.add(object.geometry);

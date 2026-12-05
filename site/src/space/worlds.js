@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds, tdbFromUtc, utcFromTdb } from './ephemeris.js';
 import { alignSphere, sampleEarthFrame } from './frames.js';
+import { releaseModel } from './models.js';
 import referenceVectors from './ephemeris-vectors.json';
 
 export const catalog = [
@@ -250,7 +251,7 @@ const planetFragment = `
       vec3 cloudLocation = normalize(cloudFrame*(ground+travel*toSun));
       vec2 cloudUV = vec2(fract(atan(cloudLocation.z,-cloudLocation.x)/6.2831853),.5+asin(cloudLocation.y)/3.14159265);
       cloudMask = texture2D(cloud, cloudUV).r;
-      shadow *= 1. - .39 * smoothstep(.12,.82,cloudMask) * dawn;
+      shadow *= 1. - .49 * smoothstep(.10,.84,cloudMask) * dawn;
       float neutral = dot(surface, vec3(.2126,.7152,.0722));
       surface = mix(surface,vec3(neutral),.11+.22*smoothness);
     }
@@ -277,17 +278,24 @@ const planetFragment = `
     diffuse=.008+sunlightGain*shadow*diffuse;
     vec3 halfAngle = normalize(toSun+toEye);
     float microfacet = max(.0,dot(n,halfAngle));
-    float roughness = .19 + (1.-smoothness)*.32;
+    float roughness = .125 + (1.-smoothness)*.38;
     float rough2 = roughness*roughness;
     float gaussian = exp((microfacet*microfacet - 1.)/(rough2*max(.01,microfacet*microfacet)));
-    float fresnel = .02+.30*pow(1.-max(0.,dot(toEye,halfAngle)),5.);
-    float sheen = gaussian*fresnel*smoothness*daylight*shadow*.24*sunlightGain;
+    float fresnel = .0204+.9796*pow(1.-max(0.,dot(toEye,halfAngle)),5.);
+    float sheen = gaussian*fresnel*smoothness*daylight*shadow*.93*sunlightGain;
     vec3 sunlight = mix(vec3(1.15,.72,.53),vec3(1.16,1.14,1.08),dawn);
     if (airless > .5 || martian > .5) sunlight = vec3(1.08,1.05,1.01);
     vec3 outColor = surface * diffuse * sunlight + sheen;
-    if (earth > .5) outColor += texture2D(night,tex).rgb * (1. - smoothstep(-.23,-.06,solar)) * .28;
+    if (earth > .5) {
+      // Finite optical air mass at the horizon. The outer shell adds in-scatter.
+      float viewMass=inversesqrt(eyeAngle*eyeAngle+.004);
+      float sunMass=inversesqrt(max(0.,solar)*max(0.,solar)+.004);
+      const vec3 depth = vec3(.045,.092,.195);
+      outColor *= exp(-depth*(sunMass*.51+viewMass*.63));
+      outColor += texture2D(night,tex).rgb * (1. - smoothstep(-.18,-.04,solar)) * .34;
+    }
     if (earth > .5 && economy>.5) {
-      float cloudAlpha=(1.-exp(-3.4*pow(cloudMask,1.52)))*.92;
+      float cloudAlpha=(1.-exp(-2.85*pow(cloudMask,1.56)))*.91;
       float cloudLight=.004+sunlightGain*transmission*.93*daylight;
       vec3 cloudColor=mix(vec3(.99,.70,.52),vec3(.99,1.,1.02),smoothstep(-.05,.23,solar))*cloudLight;
       outColor=mix(outColor,cloudColor,cloudAlpha);
@@ -314,7 +322,9 @@ const cloudFragment = `
     float solar = dot(n,toSun);
     float forward = pow(max(0.,dot(normalize(point-cameraPosition),toSun)),5.);
     float light = .004+sunlightGain*openSun(point,toSun)*(.93*daylightOfDisc(solar)+.099*forward*smoothstep(-.09,.14,solar));
-    float alpha = (1.-exp(-3.4 * pow(mask,1.52))) * .92;
+    float limb=max(.0,dot(n,normalize(cameraPosition-point)));
+    float optical=2.85*pow(mask,1.56)*(1.+.62*pow(1.-limb,2.));
+    float alpha = (1.-exp(-optical)) * .91;
     vec3 shading = mix(vec3(.99,.70,.52),vec3(.99,1.,1.02),smoothstep(-.05,.23,solar)) * light;
     gl_FragColor = vec4(shading,alpha);
     #include <tonemapping_fragment>
@@ -381,7 +391,7 @@ const atmosphereFragment = `
         scatter += exp(-betaR*thickness.x-betaM*thickness.y/.9)
           *(betaR*local.x*rayleigh+betaM*local.y*mie);
       }
-      gl_FragColor = vec4(1.-exp(-scatter*3.14159*sunlightGain),.95);
+      gl_FragColor = vec4(1.-exp(-scatter*3.5*sunlightGain),.95);
     } else if(martian > .5) {
       float depth = 0.;
       float steps = economy > .5 ? 3. : 8.;
@@ -532,10 +542,10 @@ function starMaterial() {
             activity=mix(activity,texture2D(disc,photoUV).r*.81,smoothstep(.18,.44,facing));
           }
         }
-        float emission = mix(.65,.12+1.55*activity,ready);
+        float emission = mix(.43,.085+1.49*pow(activity,1.34),ready);
         float view = max(0.,dot(normalize(cameraPosition-point),normalize(vNormal)));
-        float limb = .80+.20*view;
-        vec3 spectrum = mix(vec3(1.,.39,.16),vec3(1.,.69,.41),smoothstep(.30,.75,activity))*2.35;
+        float limb = .73+.27*sqrt(view);
+        vec3 spectrum = mix(vec3(1.,.35,.13),vec3(1.,.67,.36),smoothstep(.24,.73,activity))*1.97;
         gl_FragColor = vec4(spectrum*limb*emission,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -596,13 +606,14 @@ function relayStation(radius, tint, archive) {
   return relay;
 }
 
-export function createWorlds(scene, textures, requestFrame, priority = 'home') {
+export function createWorlds(scene, textures, requestFrame, models, priority = 'home') {
   const bodies = new Map();
   const halo = glowTexture();
   const pending = new Map();
   const align=orientationFrame();
   let earthLayers, cloudRequest, cloudSnapshot, earthFrame, orientationRequest;
   let referenceCloud=black;
+  let disposed=false;
 
   for (const entry of catalog) {
     const group = new THREE.Group();
@@ -623,7 +634,10 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
         group.add(light);
       } else {
         globeMaterial=new THREE.MeshBasicMaterial({visible:false});
-        station=relayStation(radius,marker,entry.id==='logs');
+        if(entry.id==='logs') {
+          station=new THREE.Sprite(new THREE.SpriteMaterial({color:marker,map:halo,transparent:true,opacity:.78,depthWrite:false}));
+          station.scale.setScalar(radius*.38);
+        } else station=relayStation(radius,marker,false);
         group.add(station);
       }
     } else {
@@ -683,6 +697,22 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
 
   async function load(id, high = false) {
     const body = bodies.get(id);
+    if(id==='logs') {
+      body.stationRequest ??= models.load('logs-relay').then((model)=>{
+        if(disposed){releaseModel(model);return;}
+        model.scale.multiplyScalar(body.entry.radius*1.23);
+        model.traverse((object)=>{
+          if(!object.isMesh)return;
+          object.material.metalness=Math.min(.38,object.material.metalness);
+          object.material.roughness=Math.max(.28,object.material.roughness);
+        });
+        body.station.visible=false;
+        body.stationModel=model;
+        body.group.add(model);
+        requestFrame();
+      }).catch(()=>{body.stationRequest=undefined;});
+      return body.stationRequest;
+    }
     if(body?.entry.sun) {
       prepareSolarDisc(body);
       body.solarTexture ??= textures.get('sun-euv').then((texture)=>{
@@ -745,7 +775,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     pending.set(key,loading);
     return loading;
   }
-  const initial = priority==='map' ? Promise.all(['english','politics','math','computing'].map((id)=>load(id)))
+  const initial = priority==='map' ? Promise.all(['english','politics','math','computing','exam'].map((id)=>load(id)))
     : load(priority==='home' ? 'english' : priority);
 
   function prepareObservedClouds() {
@@ -822,6 +852,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           align(body,days,0);
         }
         if(body.station) body.station.rotation.set(.38,time*.047+.96,.24);
+        if(body.stationModel)body.stationModel.rotation.set(.32,time*.055+.96,.24);
         const physical=physicalBodies[entry.id];
         if (physical) {
           const precise=ephemerisAt(entry.id,days);
@@ -876,11 +907,13 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
       }
     },
     dispose() {
+      disposed=true;
       halo.dispose();
       const geometries=new Set([geometry,front,small,oblate,smallOblate]);
       const materials=new Set();
-      for (const { group,station } of bodies.values()) {
-        station?.userData.texture.dispose();
+      for (const { group,station,stationModel } of bodies.values()) {
+        if(stationModel){stationModel.removeFromParent();releaseModel(stationModel);}
+        station?.userData.texture?.dispose();
         group.traverse((object)=>{
           if(object.material) materials.add(object.material);
           if(object.geometry) geometries.add(object.geometry);

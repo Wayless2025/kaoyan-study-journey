@@ -26,7 +26,7 @@ function milestoneDate(date) { return date.slice(5); }
 function facts(record) {
   const evidence=el('dl','','record-facts');
   const values=[
-    ['类型',record.kind],['系列',record.orbitGroup],['作答日期',record.examDate || '未记录'],
+    ...(record.orbitGroup===record.kind ? [] : [['系列',record.orbitGroup]]),['作答日期',record.examDate || '未记录'],
     ['公开日期',record.date || '未记录'],['用时',record.time==null ? '未记录' : `${record.time} 分钟`],
   ];
   if(record.scoreExpression && record.max!=null) values.push(['适用满分',String(record.max)],['原标题计分',record.scoreExpression]);
@@ -94,6 +94,7 @@ export class Archive {
 
   show(view='browse') {
     this.dialog.dataset.view=view;
+    this.nav.hidden=view==='work';
     if(!this.dialog.open){
       this.dialog.showModal();
     }
@@ -118,7 +119,9 @@ export class Archive {
     for(const button of this.nav.children) button.setAttribute('aria-pressed','false');
     const plate=el('section','','record-plate');
     const grade=el('p',record.score==null ? (learningRecord(record) ? '学习记录' : '成绩未记录') : score(record),'plate-score');
-    plate.append(grade,facts(record),this.recordTools(record),this.gallery(record,true));
+    const originals=el('section','','record-originals');
+    originals.append(el('h3','试卷原图'),this.gallery(record,true));
+    plate.append(grade,facts(record),originals,this.recordTools(record));
     if(record.notes) plate.append(el('p',record.notes,'entry-prose'));
     if(record.originalTitle) {
       const original=el('details');
@@ -126,13 +129,14 @@ export class Archive {
       plate.append(original);
     }
     this.content.replaceChildren(plate);
-    const related=this.store.practices.filter((candidate)=>candidate.id!==record.id
-      && candidate.subject===record.subject && candidate.orbitGroup===record.orbitGroup).slice(0,4);
+    const series=this.store.practices.filter((candidate)=>candidate.subject===record.subject && candidate.orbitGroup===record.orbitGroup);
+    const current=series.findIndex(({id})=>id===record.id);
+    const related=[['上一条',series[current-1]],['下一条',series[current+1]]].filter(([,entry])=>entry);
     if (related.length) {
       const section=el('section');
       const list=el('div','','archive-tools');
-      for (const next of related) {
-        const button=el('button',workTitle(next),'quiet');
+      for (const [label,next] of related) {
+        const button=el('button',`${label} · ${workTitle(next)}`,'quiet');
         button.type='button';button.onclick=()=>this.onRecord(next);
         list.append(button);
       }
@@ -228,7 +232,7 @@ export class Archive {
       );
       results.replaceChildren();
       count.textContent=`共 ${entries.length} 篇作品`;
-      for(const record of entries.slice(0,this.limit)) results.append(this.practiceItem(record));
+      for(const [index,record] of entries.slice(0,this.limit).entries()) results.append(this.practiceItem(record,index<6));
       if(!entries.length)results.append(el('p','这个筛选条件下没有记录。','archive-empty'));
       more.hidden=entries.length<=this.limit;
     };
@@ -240,16 +244,20 @@ export class Archive {
     refresh();
   }
 
-  practiceItem(record) {
+  practiceItem(record,eager) {
     const row=el('article','','folio-row');
     const details=el('details','','folio-entry');
     const summary=el('summary');
     const cover=el('span','','folio-cover');
-    const preview=record.images.find(({available})=>available!==false);
+    const preview=record.cover ?? record.images.find(({available})=>available!==false)?.src;
+    const coverStatus=el('span',preview ? '载入中' : '无封面','cover-status');
+    cover.append(coverStatus);
     if(preview) {
       const image=new Image();
-      image.alt='';image.loading='lazy';image.decoding='async';image.src=preview.src;
-      image.addEventListener('error',()=>image.remove(),{once:true});
+      image.alt='';image.loading=eager ? 'eager' : 'lazy';image.decoding='async';
+      image.addEventListener('load',()=>{coverStatus.hidden=true;},{once:true});
+      image.addEventListener('error',()=>{image.remove();coverStatus.textContent='封面缺失';},{once:true});
+      image.src=preview;
       cover.append(image);
     }
     const identity=el('span','','folio-identity');
@@ -290,6 +298,7 @@ export class Archive {
 
   gallery(record, priority=false) {
     const wrapper=el('div','','images');
+      if(!record.images.length)wrapper.append(link('暂无归档图片 · 查看作品目录',record.folder));
       for(const [index,photo] of record.images.entries()) {
         if (photo.available===false) {
           wrapper.append(link(`图片 ${index+1} 暂缺 · 查看归档`,record.folder));
@@ -297,10 +306,15 @@ export class Archive {
         }
         const anchor=link('',photo.link);
         const image=el('img');
+        const state=el('span',`载入原图 ${index+1}…`,'photo-status');
+        anchor.classList.add('photo');
+        image.alt=`${record.title} 第 ${index+1} 张`;
         image.loading=priority&&index===0 ? 'eager' : 'lazy';
-        image.decoding='async';image.src=photo.src;image.alt=`${record.title} 第 ${index+1} 张`;
+        image.decoding='async';
+        image.addEventListener('load',()=>state.remove(),{once:true});
         image.addEventListener('error',()=>anchor.replaceChildren(document.createTextNode(`原图 ${index+1} 暂不可用，打开归档`)),{once:true});
-        anchor.append(image);wrapper.append(anchor);
+        image.src=photo.src;
+        anchor.append(state,image);wrapper.append(anchor);
       }
     return wrapper;
   }

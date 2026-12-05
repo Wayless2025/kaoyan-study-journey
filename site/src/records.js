@@ -33,7 +33,7 @@ export function matches(record, filters) {
       .join(' ').toLowerCase().includes(term));
 }
 
-function hash(value) {
+export function recordHash(value) {
   let result = 2166136261;
   for (const digit of String(value)) result = Math.imul(result ^ digit.charCodeAt(0), 16777619);
   result ^= result >>> 16;
@@ -48,22 +48,22 @@ function hash(value) {
 export function orbitFor(record, parentRadius, rings, lane=false) {
   const band = record.kind === '真题' ? 0 : record.kind === '模拟题' ? 1 : 2;
   const physical=physicalBodies[subjectOrbits.get(record.subject)];
-  const group = hash(`lane:${record.orbitGroup}`);
-  const spread = lane ? 0 : hash(`distance:${record.id}`)-.5;
+  const group = recordHash(`lane:${record.orbitGroup}`);
+  const spread = lane ? 0 : recordHash(`distance:${record.id}`)-.5;
   const radiusInRadii=(rings ? 2.92 : 2.45)+band*.89+group*.56+spread*.105;
   const year=Number(record.year)||0;
   const number=Number(record.textNumber)||'一二三四五六七八九十'.indexOf(record.volume?.at(-1))+1;
-  const order=number>0 ? number*.104 : year>0 ? (year % 31)*.031 : hash(`phase:${record.id}`);
+  const order=number>0 ? number*.104 : year>0 ? (year % 31)*.031 : recordHash(`phase:${record.id}`);
   const marker=learningRecord(record);
-  const size=marker ? .15 : .106+hash(`size:${record.id}`)*.108;
+  const size=marker ? .15 : .106+recordHash(`size:${record.id}`)*.108;
   const tilt=(group-.5)*(rings ? .057 : .33)+spread*(rings ? .026 : .055);
   const eccentricity=.014+group*.054+Math.abs(spread)*.02;
   const periodDays=satellitePeriod(physical?.gravity ?? 398600.44,(physical?.radiusKm ?? 6378.137)*radiusInRadii);
   return {
     radius: parentRadius*radiusInRadii,
-    phase: (group+order+(hash(`phase:${record.id}`)-.5)*.044)*Math.PI*2,
+    phase: (group+order+(recordHash(`phase:${record.id}`)-.5)*.044)*Math.PI*2,
     tilt,
-    node: hash(`node:${record.orbitGroup}`)*Math.PI*2,
+    node: recordHash(`node:${record.orbitGroup}`)*Math.PI*2,
     eccentricity,
     periodDays,
     ...satellitePrecession(physical?.j2 ?? 0,radiusInRadii,eccentricity,tilt,periodDays),

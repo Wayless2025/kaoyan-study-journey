@@ -2,6 +2,7 @@ import { cp, rm, mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import sharp from 'sharp';
 import { buildData } from './data.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -16,6 +17,30 @@ await mkdir(output, { recursive: true });
 let mediaBytes=0;
 const mediaBudget=300*1024*1024;
 const copies=new Map();
+const covers=join(output,'covers');
+await mkdir(covers,{recursive:true});
+const coverQueue=[];
+for(const record of data.practices) {
+  if(!record.images.some((image)=>image.available))continue;
+  const filename=encodeURIComponent(record.id)+'.webp';
+  const sources=record.images.filter((image)=>image.available).map(({file})=>join(repository,file));
+  coverQueue.push({record,filename,sources});
+}
+async function buildCovers() {
+  for(let entry; (entry=coverQueue.pop()); ) {
+    for(const source of entry.sources) {
+      try {
+        await sharp(source).autoOrient().resize(176,192,{fit:'cover',position:'attention'})
+          .webp({quality:78}).toFile(join(covers,entry.filename));
+        entry.record.cover='./covers/'+entry.filename;
+        break;
+      } catch(error) {
+        console.warn('无法生成作品封面',entry.record.id,error.message);
+      }
+    }
+  }
+}
+const coverTasks=Array.from({length:4},buildCovers);
 for (const record of data.practices) for (const image of record.images) {
   const {file,bytes}=image;
   delete image.file;
@@ -30,8 +55,9 @@ for (const record of data.practices) for (const image of record.images) {
     mediaBytes+=bytes;
     copies.set(file,'./media/'+file.split('/').map(encodeURIComponent).join('/'));
   }
-  image.src=copies.get(file);
+  image.src=copies.get(file) ?? image.src;
 }
+await Promise.all(coverTasks);
 const decoderPath=join(output,'assets','observation','draco');
 await mkdir(decoderPath,{recursive:true});
 for(const file of ['draco_decoder.js','draco_decoder.wasm','draco_wasm_wrapper.js']) {
