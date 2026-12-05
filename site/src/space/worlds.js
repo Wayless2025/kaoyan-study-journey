@@ -177,6 +177,7 @@ const planetFragment = `
   uniform float earth;
   uniform float measuredTerrain;
   uniform float airless;
+  uniform float martian;
   uniform float hasRings;
   uniform mat3 cloudFrame;
   uniform float economy;
@@ -226,6 +227,10 @@ const planetFragment = `
       float neutral = dot(surface, vec3(.2126,.7152,.0722));
       surface = mix(surface,vec3(neutral),.11+.22*smoothness);
     }
+    if (martian > .5) {
+      float neutral = dot(surface,vec3(.2126,.7152,.0722));
+      surface = mix(surface,vec3(neutral),.14);
+    }
     if (hasRings > .5) {
       float incidence = dot(toSun, ringAxis);
       if (abs(incidence) > .0001) {
@@ -248,7 +253,9 @@ const planetFragment = `
     float gaussian = exp((microfacet*microfacet - 1.)/(rough2*max(.01,microfacet*microfacet)));
     float fresnel = .02+.30*pow(1.-max(0.,dot(toEye,halfAngle)),5.);
     float sheen = gaussian*fresnel*smoothness*daylight*shadow*.24;
-    vec3 outColor = surface * diffuse * mix(vec3(1.15,.72,.53), vec3(1.16,1.14,1.08), dawn) + sheen;
+    vec3 sunlight = mix(vec3(1.15,.72,.53),vec3(1.16,1.14,1.08),dawn);
+    if (airless > .5 || martian > .5) sunlight = vec3(1.08,1.05,1.01);
+    vec3 outColor = surface * diffuse * sunlight + sheen;
     if (earth > .5) outColor += texture2D(night,tex).rgb * (1. - smoothstep(-.23,-.06,solar)) * .28;
     gl_FragColor = vec4(outColor, 1.);
     #include <tonemapping_fragment>
@@ -287,6 +294,7 @@ const atmosphereFragment = `
   uniform float shell;
   uniform float economy;
   uniform float terrestrial;
+  uniform float martian;
   varying vec3 point;
   vec2 impact(vec3 rayOrigin, vec3 ray, float r) {
     float b = dot(rayOrigin,ray);
@@ -337,6 +345,22 @@ const atmosphereFragment = `
           *(betaR*local.x*rayleigh+betaM*local.y*mie);
       }
       gl_FragColor = vec4(1.-exp(-scatter*3.14159), .95);
+    } else if(martian > .5) {
+      float depth = 0.;
+      float steps = economy > .5 ? 3. : 8.;
+      float scaleHeight = radius*.0031;
+      for(int i=0;i<8;i++){
+        if(float(i)>=steps) break;
+        vec3 p = eye + ray*(start+path*(float(i)+.5)/steps);
+        float altitude = max(0.,length(p)-radius);
+        float horizon = -sqrt(2.*altitude/radius);
+        float sunlight = smoothstep(horizon-.014,horizon+.039,dot(normalize(p),direction));
+        depth += exp(-altitude/scaleHeight)*sunlight*path/(steps*scaleHeight);
+      }
+      // Dust is warm away from the Sun. The narrower forward lobe favors blue.
+      float forward = smoothstep(.83,.995,dot(ray,direction));
+      vec3 dust = mix(color*.62,vec3(.16,.36,.79),.89*forward);
+      gl_FragColor = vec4(dust,(1.-exp(-.11*depth))*.73);
     } else {
     float lightDepth = 0.;
     float steps = economy > .5 ? 1. : 6.;
@@ -555,7 +579,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           day:{ value:black }, normalMap:{ value:flatNormal }, water:{ value:black }, night:{ value:black },
           cloud:{ value:black }, rings:{ value:clear }, sun:{ value:sunPosition }, body:{ value:position },
           ringAxis:{ value:pole }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 }, measuredTerrain:{value:0},
-          airless:{value:map==='mercury' ? 1 : 0},
+          airless:{value:map==='mercury' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0},
           satelliteShadow:{value:Array.from({length:4},()=>new THREE.Vector4())},casterCount:{value:0},solarDisc:{value:.00465},
           hasRings:{ value:entry.rings ? 1 : 0 }, cloudFrame:{ value:new THREE.Matrix3() }, economy:{ value:0 },
           baseTone:{ value:new THREE.Color(map==='earth' ? '#dbeaff' : map==='mars' ? '#eee2d8' : '#fff9f2') },
@@ -568,7 +592,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
           uniforms:{ sun:{ value:sunPosition }, body:{ value:position }, radius:{ value:radius },
             shell:{ value:shell }, color:{ value:new THREE.Color(entry.atmosphere) }, economy:{ value:0 },
-            terrestrial:{value:map==='earth' ? 1 : 0} },
+            terrestrial:{value:map==='earth' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0} },
         }));
         atmosphere.scale.setScalar(shell);
         atmosphere.renderOrder = 3;
