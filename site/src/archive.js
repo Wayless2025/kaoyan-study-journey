@@ -82,6 +82,8 @@ export class Archive {
     }
     document.getElementById('close-archive').onclick=()=>this.dialog.close();
     this.dialog.addEventListener('close',()=>{
+      // Switching records can reopen the dialog before this event arrives.
+      if(this.dialog.open)return;
       this.chartObserver?.disconnect();
       onVisibility(false);
     });
