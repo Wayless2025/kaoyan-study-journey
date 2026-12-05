@@ -4,7 +4,7 @@
 
 ## 观测与学习记录
 
-- 默认以当前时刻显示太阳系。地球近轨可观测月球与国际空间站，水星近轨可查看贝皮科伦坡号，火星近轨有火卫一、火卫二与火星勘测轨道飞行器，土星近轨展示土卫一、土卫二和土卫六。轨迹来自 NASA 国际空间站轨道预报与 JPL Horizons，页面以位置、速度插值计算。近轨视图压缩天体间距并放大小型航天器。地图「等比例」采用统一比例。[JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) · [NASA 国际空间站星历](https://nasa-public-data.s3.amazonaws.com/iss-coords/current/ISS_OEM/ISS.OEM_J2K_EPH.txt)
+- 默认以当前时刻显示太阳系。地球近轨可观测月球、国际空间站和哈勃空间望远镜，水星近轨可查看贝皮科伦坡号，火星近轨有火卫一、火卫二与火星勘测轨道飞行器，土星近轨展示土卫一、土卫二和土卫六。轨迹取自 JPL、NASA 和 CelesTrak 的公开数据，页面以位置和速度插值计算。近轨视图压缩天体间距并放大小型航天器。地图「等比例」采用统一比例。[JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) · [NASA 国际空间站星历](https://nasa-public-data.s3.amazonaws.com/iss-coords/current/ISS_OEM/ISS.OEM_J2K_EPH.txt) · [CelesTrak 哈勃轨道](https://celestrak.org/NORAD/elements/table.php?FORMAT=2le&GROUP=science)
 - 「观测影像」接入 DSCOVR 的地球全盘影像、毅力号原图和 SDO 的太阳极紫外影像。地球和火星影像显示拍摄时间，实时访问异常时使用标有时间的站点缓存。土星入口指向卡西尼号历史观测，水星入口指向 ESA 任务速览。[NASA EPIC](https://epic.gsfc.nasa.gov/) · [NASA 毅力号原图](https://mars.nasa.gov/mars2020/multimedia/raw-images/) · [NASA SDO](https://sdo.gsfc.nasa.gov/data/) · [ESA 贝皮科伦坡号任务速览](https://bepicolombo.esac.esa.int/bscs-qla/home)
 - 「学习标记」显示备考记录的位置。成绩观测和时间航行也会进入学习模式。每篇记录仍可通过原链接打开。学习标记使用档案的分组与日期，天体观测使用公开星历的有效区间。
 - 远景的 12,316 颗恒星按 Hipparcos 的位置、星等、色指数、自行和视差逐颗绘制。银河柔光采用 NASA 星空资料。太阳系内运动产生的恒星视差很小，近景天体提供航行中的空间层次。[ESA Hipparcos 星表](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=I%2F239%2Fhip_main) · [NASA SVS 星空资料](https://svs.gsfc.nasa.gov/4851/)

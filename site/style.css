@@ -54,7 +54,10 @@ body:not([data-scene="home"]) .cinema-shade { opacity: .73; }
   gap: 1rem; background: linear-gradient(#05070c91,transparent);
 }
 .navigation nav { display: flex; gap: clamp(.62rem,2.8vw,2.4rem); align-items: center; }
-.navigation button, .navigation a { font-size: .9375rem; text-decoration: none; color: var(--dim); border: 0; padding: 0; background: none; white-space: nowrap; }
+.navigation button, .navigation a { font-size: .9375rem; text-decoration: none; color: var(--paper); border: 0; padding: 0; background: none; white-space: nowrap; }
+.navigation button, .navigation a, .observation button, .observed-orbits:not([open]) summary, .destinations summary {
+  text-shadow: 0 1px 2px #000, 0 1px 7px #05070c;
+}
 .navigation button:hover, .navigation a:hover { color: white; }
 .navigation .wordmark { color: var(--paper); font: 690 1.02rem/1.25 var(--display); letter-spacing: .08em; }
 .wordmark span { font-weight: 400; color: var(--dim); }

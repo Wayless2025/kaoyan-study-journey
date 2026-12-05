@@ -92,7 +92,9 @@ def main():
         print(f"iss: {error}", flush=True)
     if not bodies:
         raise SystemExit("No usable public orbit data.")
-    target.write_text(json.dumps({"bodies": bodies}, separators=(",", ":")), encoding="utf-8")
+    draft = target.with_suffix(".json.tmp")
+    draft.write_text(json.dumps({"bodies": bodies}, separators=(",", ":")), encoding="utf-8")
+    draft.replace(target)
 
 
 if __name__ == "__main__":

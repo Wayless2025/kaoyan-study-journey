@@ -7,6 +7,7 @@ import { createTitanHaze } from './titan-haze.js';
 export const observedCatalog=[
   {id:'moon', parent:'english', name:'月球', radius:1737.4, texture:'moon-lroc', period:27.32*24},
   {id:'iss', parent:'english', name:'国际空间站', artificial:true, period:1.55},
+  {id:'hubble', parent:'english', name:'哈勃空间望远镜', artificial:true, period:93.97/60},
   {id:'bepi', parent:'math', name:'贝皮科伦坡号', artificial:true, period:9},
   {id:'phobos', parent:'politics', name:'火卫一', radius:11.1, shape:[1.22,.84,.90], period:7.65},
   {id:'deimos', parent:'politics', name:'火卫二', radius:6.2, shape:[1.25,.84,.98], period:30.3},
@@ -70,6 +71,17 @@ function spacecraft(id) {
           for(const line of [-.066,0,.066])box(foil,.006,.025,.53,x+line,0,z);
         }
       }
+    }
+  } else if(id==='hubble') {
+    cylinder(.245,1.03,0,0,.03);
+    cylinder(.22,.30,0,0,.55);
+    const top=new THREE.Mesh(new THREE.CircleGeometry(.183,24),panels);
+    top.position.z=.707;
+    group.add(top);
+    for(const side of [-1,1]) {
+      box(metal,.20,.035,.035,side*.31,0,-.06);
+      box(panels,.47,.026,.38,side*.62,0,-.06);
+      box(foil,.014,.027,.39,side*.62,0,-.06);
     }
   } else if(id==='bepi') {
     const blanket=new THREE.MeshStandardMaterial({color:'#dfdace',roughness:.86,metalness:.18,side:THREE.DoubleSide});
@@ -163,7 +175,7 @@ export function createObservedOrbits(world, planets, assets, redraw) {
     entries.set(info.id,{info,group,guide,mesh,haze,palette:materialColors(mesh),trailStep:null,distance:0});
   }
 
-  const detailed=new Set(['iss','mro','phobos','deimos','mimas']);
+  const detailed=new Set(['iss','hubble','mro','phobos','deimos','mimas']);
   let decoder,loader;
   function detail(item) {
     if(item.detail || !detailed.has(item.info.id))return;
