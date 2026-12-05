@@ -141,6 +141,15 @@ const transitShader = `
   uniform int casterCount;
   uniform float solarDisc;
   ${discShader}
+  float daylightOfDisc(float cosine) {
+    // Integrate the positive incidence cosine over a uniform, small solar disc.
+    float radius=tan(solarDisc);
+    if(abs(cosine)>=radius) return max(0.,cosine);
+    float height=cosine/radius;
+    float halfChord=sqrt(max(0.,1.-height*height));
+    float fraction=.5+(asin(height)+height*halfChord)/3.14159265;
+    return cosine*fraction+.21220659*radius*halfChord*halfChord*halfChord;
+  }
   float openSun(vec3 samplePoint, vec3 toSun) {
     float light=1.;
     for (int index=0;index<4;index++) {
@@ -179,6 +188,7 @@ const planetFragment = `
   uniform float measuredTerrain;
   uniform float airless;
   uniform float martian;
+  uniform float sunlightGain;
   uniform float hasRings;
   uniform mat3 cloudFrame;
   uniform float economy;
@@ -232,7 +242,7 @@ const planetFragment = `
     }
     float solar = dot(n, toSun);
     float dawn = smoothstep(-.09, .18, solar);
-    float daylight = max(0., solar);
+    float daylight = daylightOfDisc(solar);
     float shadow = openSun(point,toSun);
     if (earth > .5) {
       vec3 ground = point-body;
@@ -266,14 +276,14 @@ const planetFragment = `
     float eyeAngle = max(.0,dot(n,toEye));
     vec3 diffuse = vec3(mix(daylight,daylight/(.15+daylight+eyeAngle),.16*(1.-earth)));
     if (airless > .5) diffuse = mercuryReflectance(daylight,eyeAngle,clamp(dot(toSun,toEye),-1.,1.));
-    diffuse=.008+shadow*diffuse;
+    diffuse=.008+sunlightGain*shadow*diffuse;
     vec3 halfAngle = normalize(toSun+toEye);
     float microfacet = max(.0,dot(n,halfAngle));
     float roughness = .19 + (1.-smoothness)*.32;
     float rough2 = roughness*roughness;
     float gaussian = exp((microfacet*microfacet - 1.)/(rough2*max(.01,microfacet*microfacet)));
     float fresnel = .02+.30*pow(1.-max(0.,dot(toEye,halfAngle)),5.);
-    float sheen = gaussian*fresnel*smoothness*daylight*shadow*.24;
+    float sheen = gaussian*fresnel*smoothness*daylight*shadow*.24*sunlightGain;
     vec3 sunlight = mix(vec3(1.15,.72,.53),vec3(1.16,1.14,1.08),dawn);
     if (airless > .5 || martian > .5) sunlight = vec3(1.08,1.05,1.01);
     vec3 outColor = surface * diffuse * sunlight + sheen;
@@ -288,6 +298,7 @@ const cloudFragment = `
   uniform sampler2D cloud;
   uniform vec3 sun;
   uniform vec3 body;
+  uniform float sunlightGain;
   varying vec2 tex;
   varying vec3 point;
   varying vec3 vNormal;
@@ -298,7 +309,7 @@ const cloudFragment = `
     vec3 toSun=normalize(sun-body);
     float solar = dot(n,toSun);
     float forward = pow(max(0.,dot(normalize(point-cameraPosition),toSun)),5.);
-    float light = .004 + openSun(point,toSun)*(.93*max(0.,solar) + .099 * forward*smoothstep(-.09,.14,solar));
+    float light = .004+sunlightGain*openSun(point,toSun)*(.93*daylightOfDisc(solar)+.099*forward*smoothstep(-.09,.14,solar));
     float alpha = (1.-exp(-3.4 * pow(mask,1.52))) * .92;
     vec3 shading = mix(vec3(.99,.70,.52),vec3(.99,1.,1.02),smoothstep(-.05,.23,solar)) * light;
     gl_FragColor = vec4(shading,alpha);
@@ -316,6 +327,7 @@ const atmosphereFragment = `
   uniform float economy;
   uniform float terrestrial;
   uniform float martian;
+  uniform float sunlightGain;
   varying vec3 point;
   vec2 impact(vec3 rayOrigin, vec3 ray, float r) {
     float b = dot(rayOrigin,ray);
@@ -365,7 +377,7 @@ const atmosphereFragment = `
         scatter += exp(-betaR*thickness.x-betaM*thickness.y/.9)
           *(betaR*local.x*rayleigh+betaM*local.y*mie);
       }
-      gl_FragColor = vec4(1.-exp(-scatter*3.14159), .95);
+      gl_FragColor = vec4(1.-exp(-scatter*3.14159*sunlightGain),.95);
     } else if(martian > .5) {
       float depth = 0.;
       float steps = economy > .5 ? 3. : 8.;
@@ -381,7 +393,7 @@ const atmosphereFragment = `
       // Dust is warm away from the Sun. The narrower forward lobe favors blue.
       float forward = smoothstep(.83,.995,dot(ray,direction));
       vec3 dust = mix(color*.62,vec3(.16,.36,.79),.89*forward);
-      gl_FragColor = vec4(dust,(1.-exp(-.11*depth))*.73);
+      gl_FragColor = vec4(dust*sunlightGain,(1.-exp(-.11*depth))*.73);
     } else {
     float lightDepth = 0.;
     float steps = economy > .5 ? 1. : 6.;
@@ -394,7 +406,7 @@ const atmosphereFragment = `
       lightDepth += density * smoothstep(-.18,.43,solar);
     }
     float glow = 1.-exp(-lightDepth * 6. / steps * path / (shell-radius) * .038);
-      gl_FragColor = vec4(color * .61, glow * .60);
+      gl_FragColor = vec4(color*.61*sunlightGain,glow*.60);
     }
     #include <colorspace_fragment>
   }
@@ -414,7 +426,7 @@ function glowTexture() {
   return new THREE.CanvasTexture(sheet);
 }
 
-function ringsMesh(radius, axis) {
+function ringsMesh(radius, axis, sunlightGain) {
   const [inner,outer]=saturnRingBounds;
   const shape = new THREE.RingGeometry(radius*inner, radius*outer, 160);
   const dots = shape.attributes.position;
@@ -425,7 +437,7 @@ function ringsMesh(radius, axis) {
   }
   const material = new THREE.ShaderMaterial({
     vertexShader: vertex, side: THREE.DoubleSide, transparent: true, depthWrite: false,
-    uniforms: { sun: { value: sunPosition }, body:{ value: new THREE.Vector3() }, radius:{ value: radius }, atlas:{ value: clear }, axis:{ value: axis }, solarDisc:{value:.00049} },
+    uniforms: { sun: { value: sunPosition }, body:{ value: new THREE.Vector3() }, radius:{ value: radius }, atlas:{ value: clear }, axis:{ value: axis }, solarDisc:{value:.00049}, sunlightGain },
     fragmentShader: `
       varying vec2 tex;
       varying vec3 point;
@@ -434,6 +446,7 @@ function ringsMesh(radius, axis) {
       uniform vec3 axis;
       uniform float radius;
       uniform float solarDisc;
+      uniform float sunlightGain;
       uniform sampler2D atlas;
       ${discShader}
       ${ringDepthShader}
@@ -460,7 +473,7 @@ function ringsMesh(radius, axis) {
           ? incidence*(toSource-toViewer)/difference : depth/viewing*toViewer;
         float light = dot(ray,axis)*dot(viewRay,axis)>0. ? reflected : transmitted;
         float forward = .8 + .35 * pow(max(0.,dot(-ray,viewRay)),4.);
-        gl_FragColor = vec4(rings.rgb*(.10+1.82*shaded*light/max(opacity,.001))*forward,opacity);
+        gl_FragColor = vec4(rings.rgb*(.10+1.82*sunlightGain*shaded*light/max(opacity,.001))*forward,opacity);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -578,6 +591,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     const position = group.position;
     const { radius, sun, marker, map } = entry;
     const pole = new THREE.Vector3(0,1,0);
+    const sunlightGain={value:1};
     const sphereGeometry = entry.rings ? oblate : entry.id === 'english' || sun ? front : marker ? small : geometry;
     let globeMaterial, clouds, atmosphere, rings, station;
 
@@ -601,6 +615,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           cloud:{ value:black }, rings:{ value:clear }, sun:{ value:sunPosition }, body:{ value:position },
           ringAxis:{ value:pole }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 }, measuredTerrain:{value:0},
           airless:{value:map==='mercury' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0},
+          sunlightGain,
           satelliteShadow:{value:Array.from({length:4},()=>new THREE.Vector4())},casterCount:{value:0},solarDisc:{value:.00465},
           hasRings:{ value:entry.rings ? 1 : 0 }, cloudFrame:{ value:new THREE.Matrix3() }, economy:{ value:0 },
           baseTone:{ value:new THREE.Color(map==='earth' ? '#dbeaff' : map==='mars' ? '#eee2d8' : '#fff9f2') },
@@ -613,7 +628,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
           uniforms:{ sun:{ value:sunPosition }, body:{ value:position }, radius:{ value:radius },
             shell:{ value:shell }, color:{ value:new THREE.Color(entry.atmosphere) }, economy:{ value:0 },
-            terrestrial:{value:map==='earth' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0} },
+            terrestrial:{value:map==='earth' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0}, sunlightGain },
         }));
         atmosphere.scale.setScalar(shell);
         atmosphere.renderOrder = 3;
@@ -623,14 +638,14 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
         const {satelliteShadow,casterCount,solarDisc}=globeMaterial.uniforms;
         clouds = new THREE.Mesh(sphereGeometry,new THREE.ShaderMaterial({
           vertexShader:vertex, fragmentShader:cloudFragment, transparent:true, depthWrite:false,
-          uniforms:{ sun:{ value:sunPosition }, body:{ value:position }, cloud:{ value:black },satelliteShadow,casterCount,solarDisc },
+          uniforms:{ sun:{ value:sunPosition }, body:{ value:position }, cloud:{ value:black },satelliteShadow,casterCount,solarDisc,sunlightGain },
         }));
         clouds.scale.setScalar(radius * 1.0026);
         clouds.renderOrder = 2;
         group.add(clouds);
       }
       if (entry.rings) {
-        rings = ringsMesh(radius,pole);
+        rings = ringsMesh(radius,pole,sunlightGain);
         rings.orbit.rotation.set(0,0,physicalBodies[entry.id].tilt);
         pole.applyEuler(rings.orbit.rotation);
         rings.ring.material.uniforms.body.value = position;
@@ -725,6 +740,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           const scale=THREE.MathUtils.lerp(physical.displayAxis/precise.semiMajorAU,chartUnitsPerAU,trueScale);
           position.set(precise.x*scale,precise.y*scale,precise.z*scale);
           globe.material.uniforms.solarDisc.value=Math.asin(695700/(body.distanceAU*astronomicalUnitKm));
+          globe.material.uniforms.sunlightGain.value=(precise.semiMajorAU/body.distanceAU)**2;
           align(body,days,elapsedDays*.46);
         }
       }

@@ -9,6 +9,7 @@ export { catalog };
 
 const { clamp } = THREE.MathUtils;
 const radians = THREE.MathUtils.degToRad;
+const orbitPitchLimit = radians(79);
 
 function traceTrajectory(checkins) {
   const path = new THREE.Group();
@@ -400,7 +401,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     drag.moved=true;
     canvas.classList.add('grabbing');
     yaw=drag.yaw-dx*.006;
-    pitch=clamp(drag.pitch+dy*.004,.12,1.17);
+    pitch=clamp(drag.pitch+dy*.004,-orbitPitchLimit,orbitPitchLimit);
     schedule();
   },events);
 
@@ -438,8 +439,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     event.preventDefault();
     if(event.key==='ArrowLeft') yaw-=radians(7);
     if(event.key==='ArrowRight') yaw+=radians(7);
-    if(event.key==='ArrowUp') pitch=clamp(pitch+.09,.12,1.17);
-    if(event.key==='ArrowDown') pitch=clamp(pitch-.09,.12,1.17);
+    if(event.key==='ArrowUp') pitch=clamp(pitch+.09,-orbitPitchLimit,orbitPitchLimit);
+    if(event.key==='ArrowDown') pitch=clamp(pitch-.09,-orbitPitchLimit,orbitPitchLimit);
     if(event.key==='-') magnify(1.11);
     if(['+','='].includes(event.key)) magnify(.9);
     schedule();
@@ -517,6 +518,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
       }
       if(options.physics) {
         report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).ephemeris]));
+        report.sunlight=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.sunlightGain.value]));
         report.renderedBodies=Object.fromEntries(markerBodies.map(({entry,position,group})=>[entry.id,
           {position:position.toArray(),radius:entry.radius*group.scale.x}]));
         report.shadowCasters=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.casterCount.value]));

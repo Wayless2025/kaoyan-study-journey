@@ -59,7 +59,8 @@ npm run serve
 - [Splatlas](https://splatlas.space/) 展示了太阳照明、星环和真实地貌的重要性。此处使用有明确授权的行星纹理与本项目 Shader，以控制浏览器成本。
 - [Codrops 的 3D 动效案例](https://tympanus.net/codrops/2025/11/19/how-to-build-cinematic-3d-scroll-experiences-with-gsap/) 提供了镜头与排版统一的参考。本站直接以真实时间差控制轨迹，保留浏览器默认键盘行为。
 - 卫星共享几何与材质，场景只在选中时加载对应近景表面纹理。实例化用于限制绘制调用数。[Three.js InstancedMesh](https://threejs.org/docs/pages/InstancedMesh.html)
-- 光照使用各行星指向太阳的实际方向。地表、云层与土星环用太阳圆面的可见比例计算直射光。太阳的视半径随日心距离变化，计算采用均匀亮度的圆面近似。[NASA 食相几何说明](https://science.nasa.gov/eclipses/geometry/) · [NASA 技术报告](https://ntrs.nasa.gov/citations/20170003689)
+- 光照使用各行星指向太阳的实际方向。地表、云层与土星环用太阳圆面的可见比例计算直射光。太阳的视半径随日心距离变化，晨昏线上太阳圆面升出地平线的部分也参与计算。[NASA 食相几何说明](https://science.nasa.gov/eclipses/geometry/) · [NASA 技术报告](https://ntrs.nasa.gov/citations/20170003689)
+- 公转时，太阳照明随实际日心距离的平方反比变化。各行星的镜头曝光以本身的轨道半长轴为参考，保留地貌细节与同一行星接近或远离太阳时的变化。[NASA JPL 太阳照明与距离](https://www.jpl.nasa.gov/edu/resources/lesson-plan/calculating-solar-power-in-space/)
 - 土星环用 Cassini UVIS 的径向法向光学厚度计算透光率和环影。视角在向阳面与背阳面之间变换时，着色器分别计算单次反射和透射。径向贴图由 `scripts/build-ring-profile.py` 从四份 PDS 数据表生成，构建时直接读取已保存的 WebP。源数据和配色见 [素材与许可证](素材与许可证.md)。[NASA《The Rings of Saturn》](https://www.nasa.gov/wp-content/uploads/2018/03/rings-of-saturn-2018-review-chapter.pdf)
 - 初试恒星使用历史极紫外全太阳图，差速旋转采用光球多普勒观测给出的纬度模型。[NASA SVS 全太阳图](https://svs.gsfc.nasa.gov/30362) · [Snodgrass 与 Ulrich 的太阳自转研究](https://articles.adsabs.harvard.edu/pdf/1990ApJ...351..309S)
 - 飞抵行星或太阳后，背景天体按它们相对当前母星的真实距离与半径确定视大小。仍使用构图需要的近景比例展示当前母星和学习记录天体。远处学科的记录光点随运镜隐去，回到星图后恢复。

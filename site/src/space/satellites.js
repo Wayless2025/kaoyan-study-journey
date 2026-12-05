@@ -164,6 +164,8 @@ export function createSatellites(world, planets, records, textures, redraw) {
   function draw(time, active, show, economy=false, localView=null, perspective=0) {
     const selected=bodies.get(active);
     observing=selected;
+    const litParent=selected?.parent ?? planets.get(active);
+    light.intensity=2.4*(litParent?.globe.material.uniforms?.sunlightGain?.value ?? 1);
     if(show && !economy && (selected || clusters.has(active))) loadClusters();
     visibleCount=0;
     focus.visible=Boolean(selected) && show;
