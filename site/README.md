@@ -67,5 +67,6 @@ npm run serve
 - 行星中心取自 Horizons，以太阳为原点，使用 J2000 黄道坐标。表格为 2026 年 1 月 1 日至 2028 年 1 月 2 日的逐日位置和速度，采用 Hermite 插值，表外使用 JPL 长期轨道要素近似。轨道参考线由该日的位置和速度计算。[Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html) · [JPL 轨道要素](https://ssd.jpl.nasa.gov/planets/approx_pos.html)
 - 「观测比例」保留方向、偏心率和相对相位，并拉开各行星和卫星的视觉尺度。「等比例」把日心距离与行星直径用同一倍率绘制，并叠加用于定位的光点。点「播放公转」可按 1 秒模拟 7 天浏览约一个地球年，随时暂停或回到基准日。公转播放和备考时间轴各自有独立控制。
 - 学习卫星、日志站和打卡轨迹属于项目的虚拟天体。学习卫星按母星的引力参数与开普勒周期运行，采用稳定的系列轨道。模型包含日蚀估计、有限太阳视直径下的卫星投影、环外近地点约束和近同步自转。各记录之间的相互摄动不纳入计算。[JPL 行星物理参数](https://ssd.jpl.nasa.gov/planets/phys_par.html) · [土星环资料](https://science.nasa.gov/saturn/facts/)
+- 首屏大气在视线和太阳方向上积分分子及气溶胶衰减，分子、气溶胶的密度标高分别为 8 公里和 1.2 公里。浏览器使用三波段单次散射，低档采用少量采样。[Eric Bruneton 的大气散射资料](https://ebruneton.github.io/precomputed_atmospheric_scattering/)
 
 素材和授权见 [素材与许可证](素材与许可证.md)。完整检查数据见 [验收记录](验收记录.md)。

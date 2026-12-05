@@ -278,30 +278,36 @@ const atmosphereFragment = `
       vec3 direction = normalize(sun-body);
       float phase = dot(ray,direction);
       float rayleigh = .05968 * (1.+phase*phase);
-      const float g = .72;
+      const float g = .8;
       float mie = (1.-g*g) / (12.56637 * pow(1.+g*g-2.*g*phase,1.5));
-      vec3 betaR = vec3(.037,.086,.209);
-      vec3 betaM = vec3(.026);
+      // Coefficients expressed per Earth radius at 680, 550 and 440 nm.
+      vec3 betaR = vec3(37.0,86.5,211.0);
+      vec3 betaM = vec3(25.5);
+      vec2 scaleHeights = vec2(.001254,.000188);
       vec3 scatter = vec3(0.);
       vec2 optical = vec2(0.);
       for(int i=0;i<8;i++){
         vec3 p = eye + ray * (start + (float(i)+.5)*path/8.);
         float altitude = max(0.,length(p)/radius-1.);
-        vec2 local = exp(-altitude/vec2(.00125,.00045))*path/8./radius;
+        vec2 local = exp(-altitude/scaleHeights)*path/8./radius;
         optical += local;
         vec2 horizon = impact(p,direction,radius);
-        if(horizon.x > 0.) continue;
+        if(horizon.x>0. && horizon.y>=horizon.x) continue;
         vec2 sunlight = impact(p,direction,shell);
         vec2 solar = vec2(0.);
-        for(int j=0;j<3;j++) {
-          float h = max(0.,length(p+direction*(float(j)+.5)*sunlight.y/3.)/radius-1.);
-          solar += exp(-h/vec2(.00125,.00045))*sunlight.y/3./radius;
+        for(int j=0;j<4;j++) {
+          float edges=float(j)*.25;
+          float next=edges+.25;
+          float begin=edges*edges*sunlight.y;
+          float end=next*next*sunlight.y;
+          float h = max(0.,length(p+direction*(begin+end)*.5)/radius-1.);
+          solar += exp(-h/scaleHeights)*(end-begin)/radius;
         }
-        vec2 thickness = optical+solar;
-        scatter += exp(-betaR*thickness.x*10.-betaM*thickness.y*10.)
+        vec2 thickness = optical-local*.5+solar;
+        scatter += exp(-betaR*thickness.x-betaM*thickness.y/.9)
           *(betaR*local.x*rayleigh+betaM*local.y*mie);
       }
-      gl_FragColor = vec4(1.-exp(-scatter*26.), .95);
+      gl_FragColor = vec4(1.-exp(-scatter*3.14159), .95);
     } else {
     float lightDepth = 0.;
     float steps = economy > .5 ? 1. : 6.;
