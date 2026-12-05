@@ -19,7 +19,12 @@ const sunPosition = new THREE.Vector3(...byPlanet.get('exam').position);
 const solarCenter = {x:0,y:0,z:0};
 
 export function ephemerisAt(id, days) {
-  return sampledOrbit(referenceVectors,id,days) ?? heliocentric(id,days);
+  const sampled=sampledOrbit(referenceVectors,id,days);
+  if(sampled) {
+    sampled.horizons=true;
+    return sampled;
+  }
+  return heliocentric(id,days);
 }
 
 export function orbitalPath(id, days) {
@@ -220,6 +225,14 @@ const planetFragment = `
       *((1.+opposition)*particles+incidentScatter*emergentScatter-1.);
   }
 
+  float ringLight(float across,float incidence) {
+    const float inner = ${saturnRingBounds[0]};
+    const float outer = ${saturnRingBounds[1]};
+    if(across<=inner || across>=outer)return 1.;
+    float opacity=texture2D(rings,vec2((across-inner)/(outer-inner),.5)).a;
+    return exp(-ringDepth(opacity)/max(.02,abs(incidence)));
+  }
+
   void main() {
     vec3 baseNormal = normalize(vNormal);
     vec3 surface = texture2D(day, tex).rgb * baseTone;
@@ -264,11 +277,15 @@ const planetFragment = `
       if (abs(incidence) > .0001) {
         float travel = -dot(point - body, ringAxis) / incidence;
         float across = length(point + toSun * travel - body) / radius;
-        const float inner = ${saturnRingBounds[0]};
-        const float outer = ${saturnRingBounds[1]};
-        if (travel > 0. && across > inner && across < outer) {
-          float opacity = texture2D(rings, vec2((across-inner)/(outer-inner),.5)).a;
-          shadow *= exp(-ringDepth(opacity)/max(.02,abs(incidence)));
+        float footprint=fwidth(across)*.55;
+        if(travel>0.) {
+          float direct=ringLight(across,incidence);
+          if(economy<.5) {
+            float penumbra=tan(solarDisc)*travel/(radius*max(.025,abs(incidence)));
+            float spread=max(footprint,penumbra);
+            direct=.5*direct+.25*(ringLight(across-spread,incidence)+ringLight(across+spread,incidence));
+          }
+          shadow*=direct;
         }
       }
     }
@@ -364,14 +381,22 @@ const atmosphereFragment = `
   uniform float economy;
   uniform float terrestrial;
   uniform float martian;
+  uniform vec3 axis;
+  uniform float flattening;
   uniform float sunlightGain;
   varying vec3 point;
+  vec3 flatten(vec3 vector) {
+    return vector+axis*dot(vector,axis)*flattening;
+  }
   vec2 impact(vec3 rayOrigin, vec3 ray, float r) {
-    float b = dot(rayOrigin,ray);
-    float d = b * b - dot(rayOrigin,rayOrigin) + r*r;
+    vec3 origin=flatten(rayOrigin);
+    vec3 direction=flatten(ray);
+    float a=dot(direction,direction);
+    float b = dot(origin,direction);
+    float d = b * b - a*(dot(origin,origin) - r*r);
     if (d < 0.) return vec2(1.,-1.);
     float split = sqrt(d);
-    return vec2(-b-split,-b+split);
+    return vec2(-b-split,-b+split)/a;
   }
   void main() {
     if(terrestrial>.5 && economy>.5) {
@@ -445,7 +470,7 @@ const atmosphereFragment = `
     for(int i=0;i<6;i++){
       if(float(i)>=steps) break;
       vec3 samplePoint = eye + ray * (start + path * (float(i)+.5)/steps);
-      float altitude = max(0., length(samplePoint)-radius);
+      float altitude = max(0., length(flatten(samplePoint))-radius);
       float density = exp(-altitude / ((shell-radius) * .34));
       float solar = dot(normalize(samplePoint),direction);
       lightDepth += density * smoothstep(-.18,.43,solar);
@@ -585,6 +610,42 @@ function starMaterial() {
   });
 }
 
+function solarCorona(radius,pole) {
+  const size={value:radius};
+  const material=new THREE.ShaderMaterial({
+    vertexShader:vertex,side:THREE.BackSide,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,
+    uniforms:{radius:size,pole:{value:pole},exposure:{value:1}},
+    fragmentShader:`
+      varying vec3 point;
+      uniform vec3 pole;
+      uniform float radius,exposure;
+      void main() {
+        vec3 ray=normalize(point-cameraPosition);
+        vec3 closest=cameraPosition-ray*dot(ray,cameraPosition);
+        float r=length(closest)/radius;
+        if(r>.999 && r<2.85) {
+          vec3 direction=normalize(closest);
+          vec3 basis=normalize(cross(pole,vec3(.0,.0,1.)));
+          float longitude=atan(dot(direction,cross(pole,basis)),dot(direction,basis));
+          float latitude=dot(direction,pole);
+          // Synthetic streamers in the solar frame, with a steep radial falloff.
+          float warp=latitude-.17*sin(2.*longitude+.52)-.11*cos(3.*longitude-1.14);
+          float streams=exp(-11.*warp*warp)*( .32+.68*pow(.5+.5*cos(5.*longitude+.39),5.));
+          float threads=.68+.25*sin(86.*longitude+19.*latitude)+.07*cos(139.*longitude);
+          float density=.054*pow(r,-10.)+.22*pow(r,-4.7)*streams*threads;
+          float envelope=smoothstep(.999,1.028,r)*(1.-smoothstep(2.19,2.85,r));
+          vec3 color=mix(vec3(.72,.83,1.),vec3(1.,.84,.69),exp(-3.2*(r-1.)));
+          gl_FragColor=vec4(color,exposure*density*envelope);
+        } else discard;
+      }
+    `,
+  });
+  const mesh=new THREE.Mesh(small,material);
+  mesh.scale.setScalar(radius*2.92);
+  mesh.renderOrder=4;
+  return mesh;
+}
+
 function solarCells() {
   const sheet=document.createElement('canvas');
   sheet.width=sheet.height=192;
@@ -654,15 +715,13 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     const pole = new THREE.Vector3(0,1,0);
     const sunlightGain={value:1};
     const sphereGeometry = entry.rings ? oblate : entry.id === 'english' || sun ? front : marker ? small : geometry;
-    let globeMaterial, clouds, atmosphere, rings, station;
+    let globeMaterial, clouds, atmosphere, rings, station, corona;
 
     if (sun || marker) {
       if(sun) {
         globeMaterial=starMaterial();
-        const light=new THREE.Sprite(new THREE.SpriteMaterial({color:'#e6ae79',map:halo,transparent:true,opacity:.54,
-          blending:THREE.AdditiveBlending,depthWrite:false}));
-        light.scale.setScalar(radius*7.2);
-        group.add(light);
+        corona=solarCorona(radius,pole);
+        group.add(corona);
       } else {
         globeMaterial=new THREE.MeshBasicMaterial({visible:false});
         if(entry.id==='logs') {
@@ -692,6 +751,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
           transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
           uniforms:{ sun:{ value:sunPosition }, body:{ value:position }, radius:{ value:radius },
             shell:{ value:shell }, color:{ value:new THREE.Color(entry.atmosphere) }, economy:{ value:0 },
+            axis:{value:pole},flattening:{value:entry.rings ? 1/.902-1 : 0},
             terrestrial:{value:map==='earth' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0}, sunlightGain },
         }));
         atmosphere.scale.setScalar(shell);
@@ -723,7 +783,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     if (clouds) clouds.rotation.copy(globe.rotation);
     group.add(globe);
     scene.add(group);
-    bodies.set(entry.id,{ entry, position, group, globe, clouds, atmosphere, rings, pole, station });
+    bodies.set(entry.id,{ entry, position, group, globe, clouds, atmosphere, rings, pole, station, corona });
   }
 
   async function load(id, high = false) {
@@ -894,12 +954,13 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
           globe.material.uniforms.solarDisc.value=Math.asin(695700/(body.distanceAU*astronomicalUnitKm));
           globe.material.uniforms.sunlightGain.value=(precise.semiMajorAU/body.distanceAU)**2;
           align(body,days,body.cloudDate ? 0 : elapsedDays*.46,earthFrame);
+          if(body.rings && body.atmosphere)body.atmosphere.quaternion.copy(globe.quaternion);
         }
       }
       const observer=bodies.get(localView);
       const origin=observer?.ephemeris ?? solarCenter;
       for (const body of bodies.values()) {
-        const {entry,globe,position,group,atmosphere,rings}=body;
+        const {entry,globe,position,group,atmosphere,rings,corona}=body;
         const physical=physicalBodies[entry.id];
         if(physical || entry.sun) {
           const bodyRadiusKm=physical?.radiusKm ?? 695700;
@@ -912,6 +973,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
             scale=THREE.MathUtils.lerp(scale,apparent,perspective);
           }
           group.scale.setScalar(scale);
+          if(corona)corona.material.uniforms.radius.value=entry.radius*scale;
           if(physical) globe.material.uniforms.radius.value=entry.radius*scale;
           if(atmosphere) {
             const uniforms=atmosphere.material.uniforms;

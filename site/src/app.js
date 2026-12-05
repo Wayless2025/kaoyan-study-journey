@@ -17,6 +17,8 @@ const places=new Map([
 ]);
 const labels=new Map();
 const observedNames={english:'地球',politics:'火星',math:'水星',computing:'土星'};
+const physicalNames={...observedNames,exam:'太阳'};
+const ephemerisFields=new Map();
 const status=$('view-status');
 const modes=['auto','low','high'];
 const orbitTime=new Intl.DateTimeFormat('zh-CN',{
@@ -34,10 +36,12 @@ let drawerContext='';
 let recordCloseHash='';
 let scoresVisible=false;
 let localStudy=true;
+let cinemaStudy=false;
 let mapMode='study';
 let pendingAction;
 let orbitalPlaying=false;
 let orbitalDate='';
+let quietObservation=false;
 connectSoundtrack();
 const liveObservations=connectObservations();
 
@@ -93,7 +97,8 @@ function filterSpace() {
   const ids=filteredMap ? new Set(mapRecords.map(({id})=>id))
     : scope ? new Set(store.practices.filter((record)=>matches(record,{...scope,subject})).map(({id})=>id)) : null;
   graphics?.filter(cutoff,scope?.series || '',ids);
-  const visible=map ? mapMode==='study' : Boolean(subject && (localStudy || scoresVisible || cutoff));
+  const showStudy=mapMode==='cinema' ? cinemaStudy : localStudy;
+  const visible=map ? mapMode==='study' : Boolean(subject && (showStudy || scoresVisible || cutoff));
   graphics?.studyMarkers(visible);
   const compare=scoresVisible && Boolean(places.get(state)?.subject);
   const cohorts=compare ? observationGroups(subject,ids) : [];
@@ -147,17 +152,67 @@ function updateMapCaption() {
     : mapMode==='study' ? 'JPL 星历 · 观测比例 · 学习轨道为示意' : 'JPL 星历 · 观测比例';
   $('map-scale').textContent=`${date} · ${caption}`;
   $('orbit-clock').hidden=state!=='map' || mapMode!=='exact' || timeline?.open || !graphics;
+  if(!$('orbit-clock').hidden)updateEphemeris();
+}
+
+function updateEphemeris() {
+  const panel=$('ephemeris-panel');
+  if(!panel.open || $('orbit-clock').hidden)return;
+  const snapshot=graphics?.ephemeris();
+  if(!snapshot)return;
+  const iso=new Date(snapshot.stamp*1000).toISOString();
+  const time=$('ephemeris-time');
+  time.dateTime=iso;
+  time.textContent=iso.slice(0,16).replace('T',' ')+' UTC';
+  for(const {id,distance} of snapshot.objects) {
+    let field=ephemerisFields.get(id);
+    if(!field) {
+      field=el('dd');
+      const label=el('dt');
+      const button=el('button',physicalNames[id],'table-record');
+      button.type='button';
+      button.setAttribute('aria-label',`观测${physicalNames[id]}`);
+      button.onclick=()=>fly(id);
+      label.append(button);
+      const item=el('div');
+      item.append(label,field);
+      $('ephemeris-distances').append(item);
+      ephemerisFields.set(id,field);
+    }
+    field.textContent=distance.toFixed(4)+' AU';
+  }
+  $('ephemeris-source').textContent=snapshot.objects.every(({horizons})=>horizons)
+    ? 'JPL Horizons 位置与速度样本插值'
+    : '已超出数值样本范围，使用 JPL 平均轨道根数近似';
+}
+
+function showCinemaControls(id) {
+  $('cinema-dock').hidden=!graphics || mapMode!=='cinema' || (id!=='map' && !physicalNames[id]);
+  for(const button of $('cinema-targets').querySelectorAll('[data-scene-view]')) {
+    button.setAttribute('aria-pressed',String(button.dataset.sceneView===id));
+  }
+}
+
+function setQuietObservation(value) {
+  quietObservation=value;
+  document.body.toggleAttribute('data-quiet-observation',value);
+  $('exit-observation').hidden=!value;
+  if(value)$('sky').focus({preventScroll:true});
+  else if(!$('cinema-dock').hidden)$('quiet-observation').focus({preventScroll:true});
 }
 
 function setMapMode(value) {
   if(mapMode===value)return;
   mapMode=value;
+  document.body.dataset.mapMode=value;
   if(value!=='exact')setOrbitalPlayback(false,true);
   if(value!=='study' && timeline.open)timeline.close();
   for(const [name,id] of [['study','study-view'],['cinema','cinema-view'],['exact','scale-view']]) {
     $(id).setAttribute('aria-pressed',String(name===value));
   }
-  graphics?.trueScale(value==='exact');
+  graphics?.mapMode(value);
+  for(const [id,label] of labels)label.textContent=value==='study' ? places.get(id).name : physicalNames[id] || places.get(id).name;
+  showCinemaControls(state);
   filterSpace();
 }
 
@@ -281,6 +336,7 @@ function applyState(id) {
   document.body.dataset.scene=record ? 'record' : id==='home'||id==='map' ? id : 'orbit';
   $('hero').hidden=id!=='home';
   $('chart-copy').hidden=id!=='map';
+  showCinemaControls(id);
   const navigation=document.querySelector('nav [data-flight="map"]');
   if(id==='home')navigation.removeAttribute('aria-current');
   else navigation.setAttribute('aria-current','page');
@@ -302,8 +358,10 @@ function applyState(id) {
   $('brief-scores').onclick=place?.subject ? ()=>archive.open('scores',place.subject) : null;
   context.hidden=!record;
   if(record || place) {
-    $('brief-tag').textContent=record ? `${record.subject} / ${record.orbitGroup}` : place.tag;
-    $('brief-title').textContent=record ? workTitle(record) : place.subject || place.title || (id==='exam' ? '初试' : place.tag);
+    const cinematic=mapMode==='cinema' && physicalNames[id];
+    $('brief-tag').textContent=record ? `${record.subject} / ${record.orbitGroup}`
+      : id==='exam' ? '极紫外盘面 · 日冕增强示意' : cinematic ? place.subject : place.tag;
+    $('brief-title').textContent=record ? workTitle(record) : cinematic || place.subject || place.title || (id==='exam' ? '初试' : place.tag);
     $('brief-summary').textContent=describe(id);
     if(record) {
       context.textContent=[!record.examDate && !learningRecord(record) ? '作答日期未记录' : '',
@@ -343,6 +401,7 @@ function fly(id,{writeHistory=true,onArrival}={}) {
     document.body.dataset.scene='flight';
     $('hero').hidden=true;
     $('chart-copy').hidden=true;
+    $('cinema-dock').hidden=true;
     $('brief').hidden=true;
     $('destinations').hidden=true;
     $('orbit-clock').hidden=true;
@@ -424,10 +483,25 @@ $('reset-view').onclick=()=>graphics?.reset();
 $('scale-view').onclick=()=>setMapMode('exact');
 $('cinema-view').onclick=()=>setMapMode('cinema');
 $('study-view').onclick=()=>setMapMode('study');
+$('cinema-targets').onclick=(event)=>{
+  const button=event.target.closest('[data-scene-view]');
+  if(!button)return;
+  const id=button.dataset.sceneView;
+  if(id===state)graphics?.reframe(id);
+  else fly(id);
+};
+$('quiet-observation').onclick=()=>setQuietObservation(true);
+$('exit-observation').onclick=()=>setQuietObservation(false);
+$('ephemeris-panel').addEventListener('toggle',updateEphemeris);
+$('distance-rings').onchange=(event)=>graphics?.distanceRings(event.currentTarget.checked);
 $('orbit-play').onclick=()=>setOrbitalPlayback(!orbitalPlaying);
 $('orbit-reset').onclick=()=>setOrbitalPlayback(false,true);
 document.addEventListener('keydown',(event)=>{
   if(!archive || archive.dialog.open || $('live-observation').open)return;
+  if(event.key==='Escape' && quietObservation) {
+    setQuietObservation(false);
+    return;
+  }
   if(event.key==='Escape' && !['home','map'].includes(target)) {
     const record=byTarget.get(target);
     fly(record ? subjectOrbits.get(record.subject) : 'map');
@@ -503,10 +577,13 @@ $('observed-spacing').onclick=(event)=>{
   graphics?.physicalSpacing(exact);
 };
 function toggleStudy() {
-  if(localStudy || scoresVisible) {
-    localStudy=scoresVisible=false;
+  const show=!(mapMode==='cinema' ? cinemaStudy : localStudy) && !scoresVisible;
+  if(mapMode==='cinema')cinemaStudy=show;
+  else localStudy=show;
+  if(!show) {
+    scoresVisible=false;
     $('score-view').setAttribute('aria-pressed','false');
-  } else localStudy=true;
+  }
   filterSpace();
 }
 $('local-study').onclick=toggleStudy;
@@ -591,8 +668,11 @@ async function run() {
   pendingAction=null;
 }
 
+const ephemerisClock=setInterval(updateEphemeris,1100);
 window.addEventListener('pagehide',(event)=>{
-  if(!event.persisted)graphics?.dispose();
+  if(event.persisted)return;
+  clearInterval(ephemerisClock);
+  graphics?.dispose();
 });
 run().catch((error)=>{
   console.error(error);

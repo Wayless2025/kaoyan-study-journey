@@ -79,7 +79,7 @@ body:not([data-scene="home"]) .cinema-shade { opacity: .73; }
 .signal { display: inline-block; width: .46rem; height: .46rem; border-radius: 50%; background: #f2c79e; margin-right: .55rem; vertical-align: .12em; }
 .hero .eyebrow { font: 500 .88rem/1.5 var(--display); letter-spacing: .18em; color: #e3c1a0; margin-bottom: 1.25rem; }
 .hero .eyebrow span { color: #7b818c; margin-inline: .24rem; }
-.hero h1 { font: 375 clamp(3.3rem,7.5vw,8rem)/.91 var(--display); letter-spacing: .055em; margin: 0; color: #f0efec; }
+.hero h1 { font: 390 clamp(3.3rem,6.6vw,7.25rem)/.93 var(--display); letter-spacing: .055em; margin: 0; color: #f0efec; }
 .lede { margin: 1.12rem 0 1.75rem; color: #d9dce2; font: 500 clamp(1.02rem,1.32vw,1.25rem)/1.6 var(--serif); letter-spacing: .06em; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: center; }
 .primary, .text-action, .close, .small-button { min-height: 43px; padding: .58rem 1rem; font-size: .94rem; transition: color .2s, background .2s, border-color .2s; }
@@ -115,6 +115,18 @@ body[data-scene="record"] .brief h2 { font-size: clamp(1.55rem,4vw,3.5rem); lett
 .orbit-clock { position: absolute; z-index: 2; right: 5vw; top: 5.8rem; text-align: right; }
 .orbit-clock button + button { margin-left: .65rem; }
 .orbit-clock p { color: #bdc5d2; font-size: .75rem; margin: 0; }
+.ephemeris-panel { margin-top: .38rem; text-align: right; }
+.ephemeris-panel summary { cursor: pointer; min-height: 38px; padding: .47rem .2rem; text-decoration: underline; text-underline-offset: .3em; }
+.ephemeris-content { width: min(19rem,86vw); max-height: 52dvh; overflow: auto; overscroll-behavior: contain;
+  padding: .8rem 1rem; text-align: left; background: var(--panel); border-top: 1px solid var(--rule); }
+.ephemeris-content time { display: block; color: var(--accent); font-variant-numeric: tabular-nums; font-size: .9rem; }
+.ephemeris-content dl { margin: .6rem 0; font-size: .87rem; font-variant-numeric: tabular-nums; }
+.ephemeris-content dl > div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: .22rem 0; }
+.ephemeris-content dd { margin: 0; }
+.ephemeris-content .table-record { padding: 0 .14rem; }
+.ephemeris-content label, .ephemeris-content a { display: block; font-size: .8rem; }
+.ephemeris-content label { padding: .33rem 0; }
+.ephemeris-content input { accent-color: var(--accent); }
 .observation [aria-pressed="true"] {color: #efc284;}
 .score-key { font-size: .77rem; color: #ccd3df; margin: .25rem 0; max-width: min(24rem,84vw); text-shadow: 0 1px 5px #03060b; }
 .destinations { position: absolute; right: 5vw; bottom: 6.15rem; z-index: 2; text-align: right; }
@@ -139,6 +151,22 @@ body[data-scene="record"] .brief h2 { font-size: clamp(1.55rem,4vw,3.5rem); lett
 .time-entries { max-height: 22svh; overflow: auto; }
 .time-entries button { display: block; text-align: left; }
 .timeline-note { color: var(--dim); font-size: .77rem; margin: .35rem 0; }
+.cinema-dock { position: absolute; z-index: 2; left: 6.8vw; bottom: 6.15rem; }
+.cinema-dock .eyebrow { margin: 0; }
+.cinema-dock .eyebrow span { color: var(--dim); letter-spacing: 0; font-weight: 400; }
+#cinema-targets { display: flex; flex-wrap: wrap; gap: 0 clamp(.3rem,1.55vw,1rem); border-top: 1px solid var(--rule); margin-top: .32rem; }
+#cinema-targets .quiet { padding-inline: .05rem; min-height: 42px; text-decoration: none; }
+#cinema-targets [aria-pressed="true"] { color: var(--accent); text-decoration: underline; }
+#cinema-targets #quiet-observation { border-left: 1px solid var(--rule); padding-left: .7rem; }
+body[data-map-mode="cinema"] .chart-copy { visibility: hidden; }
+body[data-map-mode="cinema"][data-scene="orbit"] .cinema-dock { bottom: 4.96rem; }
+body[data-map-mode="cinema"][data-scene="orbit"] .brief { bottom: clamp(10rem,19vh,13.1rem); background: none; }
+body[data-map-mode="cinema"][data-scene="orbit"] .brief h2 { font-size: clamp(2rem,4.1vw,3.5rem); }
+#exit-observation { position: absolute; right: 5vw; bottom: 1.25rem; z-index: 5; color: var(--data); }
+#exit-observation span { color: var(--dim); margin-left: .35rem; }
+body[data-quiet-observation] :is(.navigation,.chart-copy,.brief,.destinations,.transition-actions,.observation,
+  .observed-orbits,.orbit-clock,.telemetry,.cinema-dock,.world-tip,.world-labels,.cinema-shade) { visibility: hidden; }
+body[data-quiet-observation] #sky:focus-visible { outline: 0; }
 .transition-actions { position: absolute; right: 5vw; bottom: 6.18rem; z-index: 2; }
 .transition-actions > button + button { margin-left: .9rem; }
 .transition-actions button[aria-pressed="true"] {color:#efc284;}
@@ -337,5 +365,15 @@ body[data-scene="map"] .destination { min-height: 38px; }
 @media (max-width: 359px) { #view-status { display: none; } .navigation nav { gap: .45rem; } }
 @media (max-width: 700px) {
   body[data-scene="map"] .destination-list { bottom: 7.85rem; }
+  .cinema-dock { left: 1.15rem; bottom: 4.86rem; }
+  #cinema-targets { gap: 0 .68rem; }
+  #cinema-targets .quiet { min-height: 40px; font-size: .78rem; }
+  body[data-map-mode="cinema"][data-scene="map"] .transition-actions { bottom: 9.15rem; }
+  body[data-map-mode="cinema"][data-scene="map"] .destinations { bottom: 6.7rem; }
+  body[data-map-mode="cinema"][data-scene="orbit"] .destinations { left: 1.15rem; right: auto; top: 4.85rem; bottom: auto; text-align: left; }
+  body[data-map-mode="cinema"][data-scene="orbit"] .destination-list { left: 0; right: auto; top: 2.8rem; bottom: auto; }
+  body[data-map-mode="cinema"][data-scene="orbit"] .brief h2 { font-size: clamp(1.7rem,9vw,2.5rem); }
+  body[data-map-mode="cinema"][data-scene="orbit"] #brief-recent { display: none; }
+  #exit-observation { right: 1.15rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
