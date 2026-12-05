@@ -307,9 +307,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       replay.playing=replay.stamp<replay.end;
       replayFinished=!replay.playing;
     }
-    const archiveClock=usesArchiveDate || studyMarkers || satellites.bodies.has(active);
-    const baseDay=archiveClock ? epochDay+dateOffset : observedReplay ? tdbFromUtc(observedReplay.stamp) : tdbDayNow();
-    const preferredDay=baseDay+orbitalDays+(archiveClock ? time*.0025 : 0);
+    const archiveVisible=usesArchiveDate || satellites.bodies.has(active) || (studyMarkers && (active==='map' || guides.has(active)));
+    const baseDay=archiveVisible ? epochDay+dateOffset : observedReplay ? tdbFromUtc(observedReplay.stamp) : tdbDayNow();
+    const preferredDay=baseDay+orbitalDays+(archiveVisible ? time*.0025 : 0);
     day=motion.matches || observedReplay ? preferredDay : THREE.MathUtils.lerp(day,preferredDay,1-Math.exp(-dt*6));
     if(orbitalDays>0 || reportedDate) {
       const date=orbitalDays>0 ? orbitCalendarDate(day) : '';
@@ -328,9 +328,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     if(targetPerspective) perspectiveFocus=nearby;
     perspective=motion.matches ? targetPerspective : THREE.MathUtils.lerp(perspective,targetPerspective,1-Math.exp(-dt*5));
     if(Math.abs(perspective-targetPerspective)<.002) perspective=targetPerspective;
-    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveClock && !observedReplay && orbitalDays===0);
+    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveVisible && !observedReplay && orbitalDays===0);
     const inSpace=active!=='home' || controller.flying;
-    const archiveVisible=studyMarkers || usesArchiveDate || satellites.bodies.has(active);
     satellites.draw(day-epochDay,active,archiveVisible&&inSpace&&scaleBlend<.26,perspectiveFocus,perspective);
     const stamp=observedReplay?.stamp ?? utcFromTdb(day);
     const targetSpacing=physicalSpacing && guides.has(active) && !archiveVisible ? 1 : 0;
@@ -355,9 +354,11 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     if (skyLevel) mood.material.color.setScalar(skyExposure*.65);
     solarObserver.copy(camera.position).divideScalar(chartUnitsPerAU);
     const reference=planets.bodies.get(perspectiveFocus);
-    if(reference?.ephemeris && perspective>0) {
-      const conversion=physicalBodies[perspectiveFocus].radiusKm/(reference.entry.radius*astronomicalUnitKm);
-      nearPlanet.copy(camera.position).sub(reference.position).multiplyScalar(conversion).add(reference.ephemeris);
+    if(reference && (reference.ephemeris || reference.entry.sun) && perspective>0) {
+      const physicalRadius=physicalBodies[perspectiveFocus]?.radiusKm ?? 695700;
+      const conversion=physicalRadius/(reference.entry.radius*astronomicalUnitKm);
+      nearPlanet.copy(camera.position).sub(reference.position).multiplyScalar(conversion);
+      if(reference.ephemeris)nearPlanet.add(reference.ephemeris);
       solarObserver.lerp(nearPlanet,perspective);
     }
     stars.update(day,solarObserver,quality.ratio(),active==='exam'?.42:.84,quality.tier===0);

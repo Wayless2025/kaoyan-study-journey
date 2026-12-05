@@ -8,6 +8,7 @@
 - 「观测影像」接入 DSCOVR 的地球全盘影像、毅力号原图和 SDO 的太阳极紫外影像。地球和火星影像显示拍摄时间，实时访问异常时使用标有时间的站点缓存。土星入口指向卡西尼号历史观测，水星入口指向 ESA 任务速览。[NASA EPIC](https://epic.gsfc.nasa.gov/) · [NASA 毅力号原图](https://mars.nasa.gov/mars2020/multimedia/raw-images/) · [NASA SDO](https://sdo.gsfc.nasa.gov/data/) · [ESA 贝皮科伦坡号任务速览](https://bepicolombo.esac.esa.int/bscs-qla/home)
 - 「学习标记」显示备考记录的位置。成绩观测和时间航行也会进入学习模式。每篇记录仍可通过原链接打开。学习标记使用档案的分组与日期，天体观测使用公开星历的有效区间。
 - 远景的 12,316 颗恒星按 Hipparcos 的位置、星等、色指数、自行和视差逐颗绘制。银河柔光采用 NASA 星空资料。太阳系内运动产生的恒星视差很小，近景天体提供航行中的空间层次。[ESA Hipparcos 星表](https://vizier.cfa.harvard.edu/viz-bin/VizieR?-source=I%2F239%2Fhip_main) · [NASA SVS 星空资料](https://svs.gsfc.nasa.gov/4851/)
+- 恒星颜色用 B−V 色指数估算色温，将近似黑体谱积分到 CIE XYZ 后转换为屏幕颜色。亮度仍由星表的视星等控制。[Ballesteros 色温估计](https://arxiv.org/abs/1201.1809) · [CIE 色匹配函数拟合](https://jcgt.org/published/0002/02/01/)
 - 画质允许时，按 COBE/DIRBE 拟合的行星际尘埃密度计算黄道光。场景按观测位置更新散射积分，采用独立低分辨率缓冲以控制开销，流畅档停用。可见光相函数与曝光为渲染近似。[COBE/DIRBE 尘埃模型](https://arxiv.org/abs/astro-ph/9806250)
 - 在「观测天体」里选中目标后可播放轨迹，速度随天体周期调整。回放显示北京时间并在公开星历的连续段末尾暂停，可以一键回到当前时刻。
 - 国际空间站和哈勃的「地面航迹」把各采样时刻的轨道点换算到地固坐标，沿地球表面描出星下点经过的位置。空心标记随当前或者回放时刻移动。[NGA WGS 84](https://earth-info.nga.mil/?action=wgs84&dir=wgs84)
