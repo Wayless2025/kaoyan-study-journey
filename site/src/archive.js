@@ -281,7 +281,7 @@ export class Archive {
     tools.append(link('原图目录',record.folder));
     if(record.source) tools.append(link('抖音原作品',record.source));
     if(allowLocate&&subjectOrbits.has(record.subject)) {
-      const locate=el('button','定位考试天体','quiet'); locate.type='button';
+      const locate=el('button','定位学习标记','quiet'); locate.type='button';
       locate.onclick=()=>{this.dialog.close();this.onLocate(record);};
       tools.append(locate);
     }

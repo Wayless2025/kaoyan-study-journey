@@ -2,6 +2,7 @@ import { Archive } from './archive.js';
 import { el, beijingDay, daysBetween, score } from './dom.js';
 import { learningRecord, matches, subjectOrbits, workDate, workTarget, workTitle } from './records.js';
 import { connectSoundtrack } from './soundtrack.js';
+import { connectObservations } from './observations.js';
 import { Timeline } from './timeline.js';
 
 const $=(id)=>document.getElementById(id);
@@ -25,11 +26,13 @@ let store, archive, timeline, byTarget;
 let drawerContext='';
 let recordCloseHash='';
 let scoresVisible=false;
+let studyMarkers=false;
 let exactScale=false;
 let pendingAction;
 let orbitalPlaying=false;
 let orbitalDate='';
 connectSoundtrack();
+const liveObservations=connectObservations();
 
 function whenReady(action) {
   if(document.body.dataset.ready) action();
@@ -47,7 +50,7 @@ function describe(id) {
     const entries=store.practices.filter((item)=>item.subject===place.subject && (!cutoff || (workDate(item) && workDate(item)<=cutoff)));
     const recent=entries.find((item)=>item.score!==null);
     const distance=graphics?.distanceToSun(id);
-    return `${entries.length} 颗记录天体${recent ? ` · 最近 ${score(recent)}` : ''}${Number.isFinite(distance) ? ` · 距日 ${distance.toFixed(3)} AU` : ''}`;
+    return `${entries.length} 篇学习记录${recent ? ` · 最近 ${score(recent)}` : ''}${Number.isFinite(distance) ? ` · 距日 ${distance.toFixed(3)} AU` : ''}`;
   }
   if(id==='trail') return `${store.trail.length} 个打卡日 · ${store.checkinImageCount} 张图片`;
   if(id==='logs') return `${store.logs.length} 篇备考日记`;
@@ -78,6 +81,7 @@ function filterSpace() {
   const scope=scopes.get(subject);
   const ids=scope ? new Set(store.practices.filter((record)=>matches(record,{...scope,subject})).map(({id})=>id)) : null;
   graphics?.filter(cutoff,scope?.series || '',ids);
+  graphics?.studyMarkers(studyMarkers || scoresVisible);
   const comparable=subject && scoresVisible ? observationGroup(subject,scope?.series) : null;
   graphics?.scoreGroup(comparable?.group);
   $('score-key').hidden=!scoresVisible || !subject;
@@ -85,13 +89,16 @@ function filterSpace() {
     ? `${comparable.label} · 蓝至金对应 0–100% · 灰色为其他记录`
     : '当前系列缺少同满分的完整练习';
   const count=cutoff ? [...byTarget.values()].filter((record)=>workDate(record) && workDate(record)<=cutoff).length : byTarget.size;
-  $('chart-count').textContent=`${count} 颗记录天体`;
+  $('chart-count').textContent=studyMarkers || scoresVisible || cutoff ? `${count} 个学习标记` : '太阳系 · 当前观测时刻';
+  const visible=studyMarkers || scoresVisible || Boolean(cutoff);
+  for(const id of ['study-view','local-study']) $(id).setAttribute('aria-pressed',String(visible));
+  $('observed-orbits').hidden=visible || !graphics || !places.get(state)?.subject;
   updateMapCaption();
   if(places.get(state)?.subject) $('brief-summary').textContent=describe(state);
 }
 
 function updateMapCaption() {
-  const date=orbitalDate || cutoff || store.examDate;
+  const date=orbitalDate || cutoff || (studyMarkers || scoresVisible ? store.examDate : beijingDay());
   $('map-scale').textContent=exactScale ? `${date} · 同一比例 · 光点辅助定位` : `${date} · JPL 星历 · 观测比例`;
   $('orbit-clock').hidden=state!=='map' || !exactScale || timeline?.open || !graphics;
 }
@@ -130,7 +137,7 @@ function updateDestinations() {
     return;
   }
   const subject=places.get(state)?.subject;
-  $('destinations-title').textContent=subject ? '查找考试天体' : '航行目录';
+  $('destinations-title').textContent=subject ? '查找考试记录' : '航行目录';
   if(drawerContext===state && drawer.open) return;
   drawerContext=state;
   const list=$('planet-jump');
@@ -151,7 +158,7 @@ function updateDestinations() {
     series.append(el('option',name));
   }
   series.value=scopes.get(subject)?.series || '';
-  const search=el('input');search.type='search';search.placeholder='试卷名或年份';search.setAttribute('aria-label','查找考试天体');
+  const search=el('input');search.type='search';search.placeholder='试卷名或年份';search.setAttribute('aria-label','查找考试记录');
   const advanced=el('details','','orbit-filters');
   const year=el('select');year.setAttribute('aria-label','天体试卷年份');
   const allYears=el('option','所有试卷年份');allYears.value='';year.append(allYears);
@@ -179,7 +186,7 @@ function updateDestinations() {
       button.onclick=()=>fly(workTarget(record.id));
       results.append(button);
     }
-    count.textContent=`${filtered.length} 颗天体`;
+    count.textContent=`${filtered.length} 篇记录`;
     more.hidden=filtered.length<=limit;
     filterSpace();
   }
@@ -200,11 +207,16 @@ function applyState(id) {
   $('brief').hidden=!record && !place;
   $('reset-view').hidden=id!=='map'||!graphics;
   $('scale-view').hidden=id!=='map'||!graphics;
+  $('study-view').hidden=id!=='map'||!graphics;
   $('skip-flight').hidden=true;
   $('observation').hidden=!graphics || !place?.subject;
   $('world-tip').hidden=true;
+  $('live-view').hidden=!liveObservations.has(id);
+  $('live-view').onclick=()=>liveObservations.show(id);
+  $('observed-orbits').open=false;
+  renderObserved();
   status.textContent=id==='home' ? '起航点' : id==='map'
-    ? '拖动环绕 · 缩放 · 点选天体' : record ? (learningRecord(record) ? '学习航标' : '考试天体') : `已到达 ${place.name}`;
+    ? '拖动环绕 · 缩放 · 点选天体' : record ? (learningRecord(record) ? '学习航标' : '考试记录') : `已到达 ${place.name}`;
   const context=$('brief-context');
   context.hidden=!record;
   if(record || place) {
@@ -212,12 +224,11 @@ function applyState(id) {
     $('brief-title').textContent=record ? workTitle(record) : place.subject || place.title || (id==='exam' ? '初试' : place.tag);
     $('brief-summary').textContent=describe(id);
     if(record) {
-      const motion=graphics?.satellitePeriod(id);
       context.textContent=[!record.examDate && !learningRecord(record) ? '作答日期未记录' : '',
-        record.time!=null ? `用时 ${record.time} 分钟` : '',Number.isFinite(motion) ? `模拟公转周期 ${(motion*24).toFixed(1)} 小时` : ''].filter(Boolean).join(' · ');
+        record.time!=null ? `用时 ${record.time} 分钟` : ''].filter(Boolean).join(' · ');
     }
     $('brief-records').textContent=record ? (learningRecord(record) ? '打开学习档案' : '打开考试档案') : id==='trail' ? '查看完整打卡' : id==='logs'
-      ? '展开航行日志' : id==='exam' ? '查看初试任务' : '查看观测数据';
+      ? '展开航行日志' : id==='exam' ? '查看初试任务' : '查看学习档案';
     $('back-flight').textContent=record ? `返回${record.subject}` : '返回星图';
     $('back-flight').onclick=()=>fly(record ? subjectOrbits.get(record.subject) : 'map');
     $('brief-records').onclick=()=>{
@@ -253,6 +264,7 @@ function fly(id,{writeHistory=true,onArrival}={}) {
     $('brief').hidden=true;
     $('destinations').hidden=true;
     $('orbit-clock').hidden=true;
+    $('observed-orbits').hidden=true;
     $('destinations').open=false;
     $('reset-view').hidden=true;
     $('scale-view').hidden=true;
@@ -274,17 +286,22 @@ function showRecord(record,writeHistory) {
   archive.openRecord(record);
 }
 
+function locationTarget() {
+  const hash=location.hash.slice(1);
+  const record=hash.startsWith('record/') ? store.practices.find((item)=>item.id===hash.slice(7)) : null;
+  const id=record ? workTarget(record.id) :
+    hash==='star-chart' ? 'map' : hash.startsWith('orbit/') ? hash.slice(6) : hash.startsWith('work/') ? hash : 'home';
+  return {id,record};
+}
+
 function followLocation() {
-  const hash=location.hash;
-  const id=hash.slice(1);
-  const detail=id.startsWith('record/') ? store.practices.find((record)=>record.id===id.slice(7)) : null;
+  const {id,record}=locationTarget();
   if(archive.dialog.open) archive.dialog.close();
-  if(detail) {
-    const destination=workTarget(detail.id);
-    recordCloseHash=byTarget.has(destination) ? `#${destination}` : '';
-    if(byTarget.has(destination)) fly(destination,{writeHistory:false,onArrival:()=>showRecord(detail,false)});
-    else showRecord(detail,false);
-  } else fly(id==='star-chart'?'map':id.startsWith('orbit/')?id.slice(6):id.startsWith('work/')?id:'home',{writeHistory:false});
+  if(record) {
+    recordCloseHash=byTarget.has(id) ? `#${id}` : '';
+    if(byTarget.has(id)) fly(id,{writeHistory:false,onArrival:()=>showRecord(record,false)});
+    else showRecord(record,false);
+  } else fly(id,{writeHistory:false});
 }
 
 for(const [id,place] of places){
@@ -336,6 +353,31 @@ $('quality').onclick=()=>{
   mode=modes[(modes.indexOf(mode)+1)%modes.length];
   graphics?.setQuality(mode);
 };
+function renderObserved() {
+  const list=$('observed-list');
+  list.replaceChildren();
+  const options=graphics?.observedOptions(state) ?? [];
+  if(!options.length)list.append(el('p','正在读取或等待当前时刻的轨道数据。'));
+  for(const {id,name} of options) {
+    const button=el('button',name,'quiet');
+    button.type='button';
+    button.setAttribute('aria-pressed','false');
+    button.onclick=()=>{
+      const focused=graphics.trackObserved(id);
+      for(const item of list.children)item.setAttribute('aria-pressed',String(item===button && focused));
+    };
+    list.append(button);
+  }
+}
+function toggleStudy() {
+  if(studyMarkers || scoresVisible) {
+    studyMarkers=scoresVisible=false;
+    $('score-view').setAttribute('aria-pressed','false');
+  } else studyMarkers=true;
+  setOrbitalPlayback(false,true);
+  filterSpace();
+}
+$('study-view').onclick=$('local-study').onclick=toggleStudy;
 $('score-view').onclick=()=>{
   scoresVisible=!scoresVisible;
   $('score-view').setAttribute('aria-pressed',String(scoresVisible));
@@ -394,14 +436,17 @@ async function run() {
   applyState('home');
   const module=await engine;
   if(module) {
+    const {id}=locationTarget();
+    const priority=subjectOrbits.get(byTarget.get(id)?.subject) ?? (places.has(id)||id==='map' ? id : 'home');
     graphics=module.startSpace({
-      canvas:$('sky'),labels,checkins:store.trail,records:store.practices,epoch:store.examDate,onSelect:fly,
+      canvas:$('sky'),labels,checkins:store.trail,records:store.practices,epoch:store.examDate,priority,onSelect:fly,
       onHover:showHover,
       onReady(){document.body.dataset.engine='ready';},
       onQuality(setting,tier){$('quality-value').textContent=setting==='auto'?['自动 · 省电','自动 · 均衡','自动'][tier]:setting==='low'?'省电':'高';},
       onLost:showFallback,
       onSkyDate(date){orbitalDate=date;updateMapCaption();},
       onOrbitEnd(){setOrbitalPlayback(false);},
+      onObserved:renderObserved,
     });
   }
   if(!graphics) showFallback();

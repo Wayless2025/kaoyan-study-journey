@@ -53,6 +53,7 @@
       <p id="brief-context" hidden></p>
       <button type="button" class="primary" id="brief-records">查看任务档案</button>
       <button type="button" class="text-action" id="back-flight">返回星图</button>
+      <button type="button" class="text-action" id="live-view" hidden>观测影像</button>
     </section>
 
     <aside id="world-tip" class="world-tip" hidden aria-hidden="true"></aside>
@@ -74,12 +75,19 @@
       <button type="button" class="text-action" id="skip-flight" hidden>跳过航行</button>
       <button type="button" class="text-action" id="reset-view" hidden>恢复总览</button>
       <button type="button" class="text-action" id="scale-view" aria-pressed="false" hidden>等比例</button>
+      <button type="button" class="text-action" id="study-view" aria-pressed="false" hidden>学习标记</button>
     </div>
 
     <div id="observation" class="observation" hidden>
+      <button id="local-study" type="button" class="quiet" aria-pressed="false">学习标记</button>
       <button id="score-view" type="button" class="quiet" aria-pressed="false">成绩观测</button>
       <p id="score-key" class="score-key" hidden></p>
     </div>
+    <details id="observed-orbits" class="observed-orbits" hidden>
+      <summary>观测天体</summary>
+      <div id="observed-list"></div>
+      <p>近轨视图压缩远距，小型航天器按比例放大以便辨认。</p>
+    </details>
     <div id="orbit-clock" class="orbit-clock" hidden>
       <button type="button" id="orbit-play" class="quiet" aria-pressed="false">播放公转</button>
       <button type="button" id="orbit-reset" class="quiet" hidden>回到基准日</button>
@@ -112,6 +120,18 @@
     <p id="fallback" class="fallback" hidden>当前浏览器无法开启实时星图，可直接查看全部学习记录。</p>
     <noscript><p class="fallback">开启 JavaScript 可探索星图。<a href="https://github.com/Wayless2025/kaoyan-study-journey">查看完整仓库归档</a></p></noscript>
   </main>
+
+  <dialog id="live-observation" class="archive live-observation" aria-labelledby="live-title">
+    <div class="archive-shell">
+      <header class="archive-header">
+        <h2 id="live-title"></h2>
+        <button class="quiet" type="button" autofocus>关闭观测</button>
+      </header>
+      <p id="live-status" class="metadata" aria-live="polite"></p>
+      <img id="live-image" hidden alt="">
+      <p><a id="live-source" target="_blank" rel="noopener noreferrer"></a></p>
+    </div>
+  </dialog>
 
   <dialog id="archive" class="archive" aria-labelledby="archive-title">
     <div class="archive-shell">

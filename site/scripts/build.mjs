@@ -32,6 +32,11 @@ for (const record of data.practices) for (const image of record.images) {
   }
   image.src=copies.get(file);
 }
+const decoderPath=join(output,'assets','observation','draco');
+await mkdir(decoderPath,{recursive:true});
+for(const file of ['draco_decoder.js','draco_decoder.wasm','draco_wasm_wrapper.js']) {
+  await copyFile(join(root,'node_modules','three','examples','jsm','libs','draco','gltf',file),join(decoderPath,file));
+}
 await Promise.all([
   cp(join(root, 'style.css'), join(output, 'style.css')),
   cp(join(root, 'assets'), join(output, 'assets'), { recursive: true }),

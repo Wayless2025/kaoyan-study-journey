@@ -1,0 +1,222 @@
+import * as THREE from 'three';
+import { astronomicalUnitKm, chartUnitsPerAU, obliquity, physicalBodies } from './ephemeris.js';
+
+export const observedCatalog=[
+  {id:'moon', parent:'english', name:'月球', radius:1737.4, texture:'moon-lroc', period:27.32*24},
+  {id:'iss', parent:'english', name:'国际空间站', artificial:true, period:1.55},
+  {id:'bepi', parent:'math', name:'贝皮科伦坡号', artificial:true, period:9},
+  {id:'phobos', parent:'politics', name:'火卫一', radius:11.1, shape:[1.22,.84,.90], period:7.65},
+  {id:'deimos', parent:'politics', name:'火卫二', radius:6.2, shape:[1.25,.84,.98], period:30.3},
+  {id:'mro', parent:'politics', name:'火星勘测轨道飞行器', artificial:true, period:1.88},
+  {id:'mimas', parent:'computing', name:'土卫一', radius:198.2, period:22.6},
+  {id:'enceladus', parent:'computing', name:'土卫二', radius:252.1, texture:'enceladus', period:32.9},
+  {id:'titan', parent:'computing', name:'土卫六', radius:2574.7, period:382.7},
+];
+
+const cos=Math.cos(obliquity),sin=Math.sin(obliquity);
+export function interpolateObserved(series, stamp, vector) {
+  if(!series)return false;
+  const rows=series.rows;
+  if(stamp<rows[0][0] || stamp>rows.at(-1)[0])return false;
+  let left=0,right=rows.length-1;
+  while(right-left>1) {
+    const mid=(left+right)>>1;
+    if(stamp<rows[mid][0])right=mid;
+    else left=mid;
+  }
+  const start=rows[left],end=rows[right];
+  const span=end[0]-start[0];
+  if(span<=0 || (start[7]!==end[7] && stamp!==start[0] && stamp!==end[0]))return false;
+  const t=(stamp-start[0])/span;
+  const a=(1+2*t)*(1-t)**2,b=t*(1-t)**2,c=t*t*(3-2*t),d=t*t*(t-1);
+  const coordinate=(axis)=>a*start[axis]+b*span*start[axis+3]+c*end[axis]+d*span*end[axis+3];
+  const x=coordinate(1),y=coordinate(2),z=coordinate(3);
+  // Convert inertial source coordinates to the scene's Y-up ecliptic J2000.
+  if(series.frame==='equatorial')vector.set(x,z*cos-y*sin,-y*cos-z*sin);
+  else vector.set(x,z,-y);
+  return true;
+}
+
+function spacecraft(id) {
+  const group=new THREE.Group();
+  const metal=new THREE.MeshStandardMaterial({color:'#dbd8d2',roughness:.63,metalness:.35});
+  const foil=new THREE.MeshStandardMaterial({color:'#bc9564',roughness:.49,metalness:.35});
+  const panels=new THREE.MeshStandardMaterial({color:'#263d5e',roughness:.82,side:THREE.DoubleSide});
+  function box(mat,x,y,z,dx,dy,dz) {
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(x,y,z),mat);
+    mesh.position.set(dx,dy,dz);
+    group.add(mesh);
+  }
+  function cylinder(radius,length,x,y,z) {
+    const mesh=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,length,16),metal);
+    mesh.rotation.x=Math.PI/2;
+    mesh.position.set(x,y,z);
+    group.add(mesh);
+  }
+  if(id==='iss') {
+    box(metal,2.03,.075,.075,0,0,0);
+    cylinder(.18,.85,0,0,0);
+    cylinder(.126,.44,-.28,0,.1);
+    cylinder(.12,.54,.27,0,-.12);
+    cylinder(.1,.57,0,0,.52);
+    for(const side of [-1,1]) {
+      for(const section of [.57,.92]) {
+        for(const bank of [-1,1]) {
+          const x=side*section,z=bank*.28;
+          box(panels,.20,.023,.53,x,0,z);
+          for(const line of [-.066,0,.066])box(foil,.006,.025,.53,x+line,0,z);
+        }
+      }
+    }
+  } else {
+    box(foil,.53,.42,.52,0,0,0);
+    for(const side of (id==='bepi' ? [1] : [-1,1])) {
+      box(metal,.23,.04,.04,side*.32,0,0);
+      box(panels,.64,.022,.26,side*.75,0,0);
+      for(const line of [-1,0,1])box(metal,.007,.026,.26,side*.75+line*.16,0,0);
+    }
+    const dish=new THREE.Mesh(new THREE.SphereGeometry(id==='mro' ? .27 : .16,20,10,0,Math.PI*2,0,Math.PI*.48),metal);
+    dish.scale.y=.27;
+    dish.position.set(0,.33,0);
+    group.add(dish);
+  }
+  return group;
+}
+
+export function createObservedOrbits(world, planets, assets, redraw) {
+  const entries=new Map();
+  const sphere=new THREE.SphereGeometry(1,48,30);
+  const vector=new THREE.Vector3(), previous=new THREE.Vector3();
+  let trajectories, request;
+  let disposed=false;
+  function load() {
+    if(!request)request=fetch('./assets/observation/orbits.json',{signal:AbortSignal.timeout(8000)})
+      .then((response)=>{if(!response.ok)throw Error('Ephemeris unavailable');return response.json();})
+      .then(({bodies})=>{trajectories=bodies;redraw();})
+      .catch(()=>{request=undefined;});
+    return request;
+  }
+  for(const info of observedCatalog) {
+    const color=info.id==='titan' ? '#be986d' : info.id==='enceladus' ? '#c0c9d4' : '#b1ada6';
+    const mesh=info.artificial ? spacecraft(info.id) :
+      new THREE.Mesh(sphere,new THREE.MeshLambertMaterial({color}));
+    const group=new THREE.Group();
+    group.add(mesh);
+    if(info.shape)mesh.scale.set(...info.shape);
+    group.visible=false;
+    world.add(group);
+    const guide=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:'#aebfd4',opacity:.28,transparent:true}));
+    guide.visible=false;
+    world.add(guide);
+    entries.set(info.id,{info,group,guide,mesh,trailStep:null,distance:0});
+  }
+
+  const detailed=new Set(['iss','mro','phobos','deimos']);
+  let decoder,loader;
+  function detail(item) {
+    if(item.detail || !detailed.has(item.info.id))return;
+    if(!loader)loader=Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/loaders/DRACOLoader.js')])
+      .then(([{GLTFLoader},{DRACOLoader}])=>{
+        if(disposed)throw Error('Disposed renderer');
+        decoder=new DRACOLoader().setDecoderPath('./assets/observation/draco/').setWorkerLimit(2);
+        return new GLTFLoader().setDRACOLoader(decoder);
+      });
+    item.detail=loader.then((gltf)=>gltf.loadAsync(`./assets/observation/${item.info.id}.glb`))
+      .then(({scene:model})=>{
+        if(disposed){release(model);return;}
+        const bounds=new THREE.Box3().setFromObject(model);
+        const height=bounds.getSize(new THREE.Vector3()).length();
+        if(!height){release(model);return;}
+        const centered=new THREE.Group();
+        model.position.sub(bounds.getCenter(new THREE.Vector3()));
+        centered.add(model);
+        centered.scale.setScalar(2/height);
+        item.mesh.visible=false;
+        item.group.add(centered);
+        item.model=centered;
+        redraw();
+      }).catch(()=>{});
+  }
+
+  function release(mesh) {
+    const geometries=new Set(),materials=new Set(),textures=new Set();
+    mesh.traverse((object)=>{
+      if(object.geometry)geometries.add(object.geometry);
+      for(const material of Array.isArray(object.material) ? object.material : [object.material]) {
+        if(!material)continue;
+        materials.add(material);
+        for(const value of Object.values(material))if(value?.isTexture)textures.add(value);
+      }
+    });
+    for(const geometry of geometries)geometry.dispose();
+    for(const material of materials)material.dispose();
+    for(const texture of textures)texture.dispose();
+  }
+
+  function toDisplay(body, kilometers, exact) {
+    if(exact)return kilometers.multiplyScalar(chartUnitsPerAU/astronomicalUnitKm).add(body.position);
+    const ratio=kilometers.length()/physicalBodies[body.entry.id].radiusKm;
+    const display=ratio<=1.4 ? ratio : 1.4+1.18*Math.log(ratio/1.4);
+    return kilometers.setLength(body.entry.radius*display).add(body.position);
+  }
+
+  function update(stamp, parent, visible, exact, tracked) {
+    for(const item of entries.values()) {
+      const {info,group,guide}=item;
+      const body=planets.get(info.parent);
+      const data=trajectories?.[info.id];
+      group.visible=visible && (parent===info.parent || parent==='map') && interpolateObserved(data,stamp,vector);
+      guide.visible=group.visible && parent===info.parent && tracked===info.id && !exact;
+      if(!group.visible)continue;
+      if(tracked===info.id)detail(item);
+      if(info.texture && !item.texture) {
+        item.texture=assets.get(info.texture).then((texture)=>{
+          if(disposed)return;
+          item.mesh.material.map=texture;
+          item.mesh.material.needsUpdate=true;
+          redraw();
+        }).catch(()=>{item.texture=undefined;});
+      }
+      item.distance=vector.length();
+      toDisplay(body,vector,exact);
+      group.position.copy(vector);
+      if(info.artificial) {
+        if(interpolateObserved(data,stamp-20,previous))group.lookAt(toDisplay(body,previous,exact));
+      } else group.lookAt(body.position);
+      const physical=physicalBodies[info.parent];
+      const radius=exact ? (info.radius??.045)*chartUnitsPerAU/astronomicalUnitKm :
+        tracked===info.id ? info.artificial ? .34 : Math.max(.19,body.entry.radius*info.radius/physical.radiusKm) :
+          info.artificial ? .095 : Math.max(.067,body.entry.radius*info.radius/physical.radiusKm*.79);
+      group.scale.setScalar(radius);
+      const step=Math.floor(stamp/300);
+      if(guide.visible && item.trailStep!==step) {
+        const points=[];
+        for(let index=0;index<=96;index++) {
+          const instant=stamp-info.period*1800+index/96*info.period*3600;
+          if(!interpolateObserved(data,instant,previous))break;
+          points.push(toDisplay(body,previous,false).sub(body.position).clone());
+        }
+        guide.geometry.dispose();
+        guide.geometry=new THREE.BufferGeometry().setFromPoints(points);
+        item.trailStep=step;
+      }
+      guide.position.copy(body.position);
+    }
+  }
+  return {entries,load,update,available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
+    disposed=true;
+    decoder?.dispose();
+    const geometries=new Set([sphere]),materials=new Set();
+    for(const {group,guide,model} of entries.values()) {
+      if(model){model.removeFromParent();release(model);}
+      world.remove(group,guide);
+      group.traverse((object)=>{
+        if(object.geometry)geometries.add(object.geometry);
+        if(object.material)materials.add(object.material);
+      });
+      guide.geometry.dispose();guide.material.dispose();
+    }
+    for(const geometry of geometries)geometry.dispose();
+    for(const material of materials)material.dispose();
+  }};
+}

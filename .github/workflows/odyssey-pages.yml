@@ -3,6 +3,8 @@ name: 部署 ODYSSEY · 11408
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '37 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -27,6 +29,12 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: site/package-lock.json
+      - name: 刷新公开卫星和航天器星历
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        working-directory: site
+        run: |
+          python3 scripts/refresh-observation-orbits.py
+          python3 scripts/refresh-observation-images.py
       - name: 安装和构建
         working-directory: site
         run: |

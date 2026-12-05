@@ -3,6 +3,8 @@ import { byPlanet, catalog, createTextureCache, createWorlds, orbitalPath } from
 import { Flight, pose } from './flight.js';
 import { Quality } from './quality.js';
 import { createSatellites } from './satellites.js';
+import { createObservedOrbits } from './observed-orbits.js';
+import { createStarField } from './stars.js';
 import { chartUnitsPerAU, obliquity, orbitCalendarDate, orbitDay, physicalBodies } from './ephemeris.js';
 
 export { catalog };
@@ -10,6 +12,8 @@ export { catalog };
 const { clamp } = THREE.MathUtils;
 const radians = THREE.MathUtils.degToRad;
 const orbitPitchLimit = radians(79);
+const tdbDayNow=()=>Date.now()/86400000+2440587.5-2451545+69.184/86400;
+const utcFromTdb=(day)=>(day+2451545-2440587.5)*86400-69.184;
 
 function traceTrajectory(checkins) {
   const path = new THREE.Group();
@@ -37,7 +41,7 @@ function circularCamera(target, yaw, pitch, distance, horizontal=0, vertical=0) 
     target.x,target.y,target.z,horizontal,vertical);
 }
 
-export function startSpace({canvas, labels, checkins, records, epoch, onSelect, onHover, onReady, onQuality, onLost, onSkyDate, onOrbitEnd}) {
+export function startSpace({canvas, labels, checkins, records, epoch, priority, onSelect, onHover, onReady, onQuality, onLost, onSkyDate, onOrbitEnd, onObserved}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias:false, powerPreference:'high-performance', alpha:false });
@@ -59,6 +63,11 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   mood.renderOrder = -10;
   mood.rotation.x=-obliquity;
   world.add(mood);
+  const stars=createStarField(world,schedule);
+  mood.material.onBeforeCompile=(shader)=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',
+      THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )','texture2D( map, vMapUv, 4. )'));
+  };
   let skyLevel=0;
   function loadSky(resolution,level) {
     assets.get(resolution).then((texture)=>{
@@ -80,9 +89,11 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   const listener = new AbortController();
   const events = {signal:listener.signal};
   let frame = 0, previous = 0, time = 0, width=1, height=1;
+  let didRender=false;
   let active = 'home', arrived = 'home', paused = false, disposed = false, inspecting = false;
+  let studyMarkers=false, usesArchiveDate=false, tracked=null;
   const epochDay=orbitDay(epoch);
-  let day=epochDay, dateOffset=0;
+  let day=tdbDayNow(), dateOffset=0;
   let scaleBlend=0, perspective=1, perspectiveFocus='english', trueScale=false;
   let orbitalDays=0, orbitalPlaying=false, reportedDate='';
   let yaw=-.23, pitch=.66, distance=1;
@@ -108,11 +119,12 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   let hoverProbe=null, hoverTime=0;
   let offsetX=Infinity, offsetY=Infinity;
   const quality = new Quality(size,onQuality,/swiftshader|llvmpipe|software|warp/i.test(gpu));
-  const planets = createWorlds(world,assets,schedule);
+  const planets = createWorlds(world,assets,schedule,priority);
   planets.update(day,0,0);
   const satellites = createSatellites(world,planets.bodies,records,assets,schedule);
+  const observed=createObservedOrbits(world,planets.bodies,assets,schedule);
   const guides=new Map();
-  let guideEpoch=epochDay;
+  let guideEpoch=day;
   for (const {entry} of planets.bodies.values()) {
     if (!entry.subject) continue;
     const points=orbitalPath(entry.id,guideEpoch);
@@ -182,6 +194,13 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     }
     const item = planets.bodies.get(id);
     if (!item) return pose(12,21,48,0,0,0);
+    const tracking=observed.entries.get(tracked);
+    if(tracking?.group.visible && tracking.info.parent===id) {
+      const target=tracking.group.position;
+      const azimuth=Math.atan2(target.x-item.position.x,target.z-item.position.z);
+      const distance=Math.max(2.35,tracking.group.scale.x*7.2);
+      return circularCamera(target,azimuth+yaw*.56,pitch*.65,distance,mobile.matches ? 0 : -.09);
+    }
     const radius = item.entry.radius;
     const target = item.position;
     const solarAngle=Math.atan2(-target.x,-target.z);
@@ -273,13 +292,15 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
       orbitalDays=Math.min(365,orbitalDays+dt*7);
       if(orbitalDays===365) {orbitalPlaying=false;onOrbitEnd();}
     }
-    const preferredDay=epochDay+dateOffset+orbitalDays+time*.0025;
+    const archiveClock=usesArchiveDate || studyMarkers || satellites.bodies.has(active);
+    const baseDay=archiveClock ? epochDay+dateOffset : tdbDayNow();
+    const preferredDay=baseDay+orbitalDays+(archiveClock ? time*.0025 : 0);
     day=motion.matches ? preferredDay : THREE.MathUtils.lerp(day,preferredDay,1-Math.exp(-dt*6));
     if(orbitalDays>0 || reportedDate) {
       const date=orbitalDays>0 ? orbitCalendarDate(day) : '';
       if(date!==reportedDate) {
         reportedDate=date;
-        updateGuides(date ? day : epochDay+dateOffset);
+        updateGuides(date ? day : baseDay);
         onSkyDate(date);
       }
     }
@@ -294,7 +315,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     if(Math.abs(perspective-targetPerspective)<.002) perspective=targetPerspective;
     planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective);
     const inSpace=active!=='home' || controller.flying;
-    satellites.draw(day-epochDay,active,inSpace&&scaleBlend<.26,quality.tier===0,perspectiveFocus,perspective);
+    const archiveVisible=studyMarkers || usesArchiveDate || satellites.bodies.has(active);
+    satellites.draw(day-epochDay,active,archiveVisible&&inSpace&&scaleBlend<.26,quality.tier===0,perspectiveFocus,perspective);
+    observed.update(utcFromTdb(day),nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked);
     for(const id of guides.keys()) satellites.illuminate(id===currentParent,planets.bodies.get(id));
     controller.update(dt,desired(active),!motion.matches,avoid);
     if (Math.abs(offsetX-controller.offsetX)>.00012 || Math.abs(offsetY-controller.offsetY)>.00012) {
@@ -305,7 +328,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     mood.visible = !quality.software || quality.tier > 0;
     const exposure=active==='map' ? .67 : active==='exam' ? .16 : active==='home' ? .45 : .32;
     skyExposure=motion.matches ? exposure : THREE.MathUtils.lerp(skyExposure,exposure,1-Math.exp(-dt*4));
-    if (skyLevel) mood.material.color.setScalar(skyExposure);
+    if (skyLevel) mood.material.color.setScalar(skyExposure*.65);
+    stars.update(day,planets.bodies.get(nearby)?.ephemeris,quality.ratio(),active==='exam'?.42:.84,quality.tier===0);
     path.visible=active==='trail';
     for (const [id,guide] of guides) {
       guide.visible=active==='map'&&!controller.flying;
@@ -322,6 +346,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     satellites.lightNear();
     for(const {entry,group} of planets.bodies.values())group.visible=(entry.id==='english'||inSpace)&&(!entry.marker||scaleBlend<.7);
     renderer.render(world,camera);
+    didRender=true;
     layoutLabels();
     if(hoverProbe && !drag && !controller.flying && timestamp-hoverTime>100) {
       hoverTime=timestamp;
@@ -457,6 +482,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     if(disposed)return;
     onReady();
     schedule();
+    observed.load().then(()=>{if(!disposed)onObserved();});
+    stars.load();
     precompile=idle(()=>{
       if (disposed) return;
       renderer.compileAsync(world,camera).catch(()=>{});
@@ -465,24 +492,27 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
       if(quality.tier===2 && !navigator.connection?.saveData) planets.load('english',true);
     });
   });
+  const observationClock=setInterval(()=>{if(motion.matches && !usesArchiveDate)schedule();},2200);
 
   function flyTo(id, callback) {
     if(id===active && !controller.flying){ callback(); return; }
     if(active==='map') Object.assign(overview,{yaw,pitch,distance});
     if(byPlanet.get(active)?.subject) subjectViews.set(active,{yaw,pitch,zoom});
     active=id;
+    tracked=null;
     hover.set(0,0);
     hoverProbe=null;
     highlighted=null;
     if(id==='map') ({yaw,pitch,distance}=overview);
     else ({yaw,pitch,zoom}=subjectViews.get(id) ?? {yaw:.22,pitch:id==='computing' ? .87 : .44,zoom:id==='computing' ? .93 : 1});
-    if(byPlanet.has(id)) planets.load(id,quality.tier>0);
+    const planet=satellites.bodies.get(id)?.parent.entry.id ?? (id==='home' ? 'english' : id);
+    if(byPlanet.has(planet)) planets.load(planet,quality.tier>0);
     const resolve=()=>{
       arrived=id;
       callback();
     };
     satellites.locate(id,day-epochDay);
-    controller.start(()=>desired(id),resolve,motion.matches,clearance);
+    controller.start(()=>desired(id),resolve,motion.matches||!didRender,clearance);
     layoutLabels();
     schedule();
   }
@@ -490,9 +520,30 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   return {
     flyTo,
     filter(cutoff, group, ids) {
+      usesArchiveDate=Boolean(cutoff);
       dateOffset=cutoff ? orbitDay(cutoff)-epochDay : 0;
-      updateGuides(epochDay+dateOffset);
+      updateGuides(usesArchiveDate || studyMarkers ? epochDay+dateOffset : tdbDayNow());
       satellites.filter(cutoff,group,ids); trail.show(cutoff); schedule();
+    },
+    studyMarkers(value){
+      if(studyMarkers===value)return;
+      studyMarkers=value;
+      tracked=null;
+      updateGuides(value || usesArchiveDate ? epochDay+dateOffset : tdbDayNow());
+      schedule();
+    },
+    trackObserved(id){
+      const item=observed.entries.get(id);
+      if(!item?.group.visible || item.info.parent!==active)return false;
+      tracked=tracked===id ? null : id;
+      controller.start(()=>desired(active),()=>{},motion.matches,clearance);
+      schedule();
+      return Boolean(tracked);
+    },
+    observedOptions(parent) {
+      return [...observed.entries.values()].filter((item)=>item.info.parent===parent &&
+          observed.available(item.info.id,utcFromTdb(day)))
+        .map(({info})=>({id:info.id,name:info.name}));
     },
     scoreGroup(group){satellites.scoreGroup(group);schedule();},
     trueScale(value){trueScale=value;schedule();},
@@ -517,6 +568,11 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
         });
       }
       if(options.physics) {
+        report.observed=[...observed.entries].filter(([,item])=>item.group.visible).map(([id,item])=>({
+          id,name:item.info.name,distanceKm:item.distance,position:item.group.position.toArray(),
+          officialModel:Boolean(item.model),
+        }));
+        report.catalogueStars=stars.count();
         report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).ephemeris]));
         report.sunlight=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.sunlightGain.value]));
         report.renderedBodies=Object.fromEntries(markerBodies.map(({entry,position,group})=>[entry.id,
@@ -526,9 +582,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
       return report;
     },
     dispose(){
-      disposed=true; cancelAnimationFrame(frame); if(precompile)cancelIdle(precompile);
+      disposed=true; clearInterval(observationClock); cancelAnimationFrame(frame); if(precompile)cancelIdle(precompile);
       listener.abort();observer.disconnect();
-      satellites.dispose();planets.dispose();assets.dispose();
+      stars.dispose();observed.dispose();satellites.dispose();planets.dispose();assets.dispose();
       world.traverse((object)=>{
         if(!object.isMesh && object.geometry){object.geometry.dispose();object.material?.map?.dispose();object.material?.dispose();}
       });

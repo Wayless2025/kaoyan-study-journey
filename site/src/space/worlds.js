@@ -716,7 +716,8 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     pending.set(key,loading);
     return loading;
   }
-  const initial = priority === 'home' ? load('english') : Promise.all(['english','politics','math','computing'].map((id) => load(id)));
+  const initial = priority==='map' ? Promise.all(['english','politics','math','computing'].map((id)=>load(id)))
+    : load(priority==='home' ? 'english' : priority);
 
   return {
     bodies,

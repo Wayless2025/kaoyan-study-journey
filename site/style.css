@@ -149,6 +149,17 @@ body[data-scene="map"] .transition-actions { right: 5vw; bottom: 9rem; }
 
 .archive { color: var(--paper); background: #0c111a; border: 1px solid #6976897b; width: min(68rem, calc(100% - 3rem)); max-width: unset; max-height: min(88svh, 60rem); padding: 0; }
 .archive::backdrop { background: #02040895; }
+.live-observation {width:min(42rem, calc(100% - 1.5rem));}
+.live-observation #live-image {display:block;max-width:100%;max-height:58svh;margin:.7rem auto;object-fit:contain;}
+.live-observation #live-image[hidden] {display:none;}
+.observed-orbits {position:absolute;z-index:3;top:8rem;right:5vw;width:min(15rem,calc(100vw - 2.3rem));text-align:right;}
+.observed-orbits summary {cursor:pointer;min-height:2.5rem;padding:.55rem .35rem;text-decoration:underline;text-underline-offset:.3em;}
+.observed-orbits[open] {padding:.4rem .65rem;background:#0c111ae8;border:1px solid var(--line);text-align:left;}
+.observed-orbits #observed-list {display:grid;}
+.observed-orbits button {text-align:left;}
+.observed-orbits button[aria-pressed="true"] {color:#efc284;}
+.observed-orbits p {font-size:.75rem;color:var(--dim);margin:.4rem .35rem;}
+@media(max-width:700px) {.observed-orbits {right:1.15rem;top:6.9rem;}}
 .archive-shell { padding: clamp(1rem,3.8vw,2.65rem); }
 .archive-header { display: flex; justify-content: space-between; align-items: start; gap: 1rem; padding-bottom: .85rem; border-bottom: 1px solid var(--line); }
 .archive h2 { font-size: clamp(1.8rem,4vw,3.1rem); margin: 0; letter-spacing: -.045em; }
