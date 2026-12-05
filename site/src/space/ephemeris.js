@@ -1,3 +1,5 @@
+import orientation from './body-orientation.json' with {type:'json'};
+
 // NASA/JPL Table 1, 1800–2050. a in AU, angles in degrees, rates per Julian century.
 const elements = {
   math: [[.38709927,.20563593,7.00497902,252.25032350,77.45779628,48.33076593],
@@ -33,46 +35,19 @@ export const physicalBodies = {
 };
 export const saturnRingBounds = [74510,140580].map((km)=>km/physicalBodies.computing.radiusKm);
 
-// Principal IAU orientation terms as published in the NAIF PCK00011 kernel.
-// Right ascension and declination drift per century, prime meridian per day.
-const orientation = {
-  exam: [286.13,0,63.87,0,84.176,14.18440],
-  math: [281.0103,-.0328,61.4155,-.0049,329.5988,6.1385108],
-  english: [0,-.641,90,-.557,190.147,360.9856235],
-  politics: [317.269202,-.10927547,54.432516,-.05827105,176.049863,350.891982443297],
-  computing: [40.589,-.036,83.537,-.004,38.90,810.7939024],
-  moon: [269.9949,.0031,66.5392,.0130,38.3213,13.17635815],
-};
+const polynomial=([offset,rate,quadratic],time)=>offset+time*(rate+time*quadratic);
 
-// PCK00011 lunar libration terms, with phase rates in degrees per day.
-const lunarTerms=[
-  [125.045,-.0529921,-3.8787,1.5419,3.5610],
-  [250.089,-.1059842,-.1204,.0239,.1208],
-  [260.008,13.0120009,.0700,-.0278,-.0642],
-  [176.625,13.3407154,-.0172,.0068,.0158],
-  [357.529,.9856003,0,0,.0252],
-  [311.589,26.4057084,.0072,-.0029,-.0066],
-  [134.963,13.0649930,0,.0009,-.0047],
-  [276.617,.3287146,0,0,-.0046],
-  [34.226,1.7484877,0,0,.0028],
-  [15.134,-.1589763,-.0052,.0008,.0052],
-  [119.743,.0036096,0,0,.0040],
-  [239.961,.1643573,0,0,.0019],
-  [25.053,12.9590088,.0043,-.0009,-.0044],
-];
-
+// NAIF PCK00011 uses Julian centuries for pole and phase terms, and days for the meridian.
 export function rotationAngles(id, days) {
-  const [ra,dRa,dec,dDec,W,dW]=orientation[id];
+  const {ra,dec,pm,terms}=orientation[id];
   const century=days/36525;
-  let alpha=ra+dRa*century, delta=dec+dDec*century, meridian=W+dW*days;
-  if(id==='moon') {
-    meridian-=1.4e-12*days**2;
-    for(const [angle,rate,raTerm,decTerm,meridianTerm] of lunarTerms) {
-      const phase=(angle+rate*days)*degree;
-      alpha+=raTerm*Math.sin(phase);
-      delta+=decTerm*Math.cos(phase);
-      meridian+=meridianTerm*Math.sin(phase);
-    }
+  let alpha=polynomial(ra,century),delta=polynomial(dec,century),meridian=polynomial(pm,days);
+  for(const term of terms) {
+    const phase=polynomial(term,century)*degree;
+    const sine=Math.sin(phase);
+    alpha+=term[3]*sine;
+    delta+=term[4]*Math.cos(phase);
+    meridian+=term[5]*sine;
   }
   return [alpha*degree,delta*degree,wrap(meridian*degree)];
 }

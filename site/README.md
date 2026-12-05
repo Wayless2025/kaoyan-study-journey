@@ -84,6 +84,7 @@ npm run serve
 
 - 真实天体模式取设备所示的当前 UTC，学习时间航行使用所选日的北京时间正午。学习标记在浏览时平缓推进。行星轴向和自转使用 IAU 主项参数。[NAIF PCK00011](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc)
 - 行星中心取自 Horizons，以太阳为原点，使用 J2000 黄道坐标。表格为 2026 年 1 月 1 日至 2028 年 1 月 2 日的逐日位置和速度，采用 Hermite 插值，表外使用 JPL 长期轨道要素近似。轨道参考线由该日的位置和速度计算。[Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html) · [JPL 轨道要素](https://ssd.jpl.nasa.gov/planets/approx_pos.html)
+- 水星和火星地表定向采用 PCK00011 的周期修正项，分别计算极轴与本初子午线。系数由 `scripts/build-body-orientation.py` 从原始内核提取。[NAIF PCK00011](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc)
 - 月球近景依 NAIF 的极轴、本初子午线与 13 组天平动项定向。土卫一近景使用 NASA 的带纹理与法线模型。[NAIF PCK00011](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc) · [NASA 土卫一模型](https://science.nasa.gov/resource/mimas-3d-model/)
 - 土卫六近景以视线积分绘制橙色主雾和蓝色高空薄雾，随太阳方向呈现顺光和逆光。薄雾高度随季节变化，站内采用固定的 450 公里近似。[卡西尼自然色观测](https://science.nasa.gov/resource/highlighting-titans-hazes/)
 - 地球近景按 NOAA GMGSI 的红外观测重建云层。站点每次随提交部署及每 6 小时的计划部署都会尝试同步公开源的最新一帧，按地理网格重采样，通过亮温估算云层不透明度，并用参考纹理填补极区和缺测格点。观测影像面板显示云图自己的采集时间。云图超过 36 小时、源不可用或进入备考日期回放时，切换到参考云层。[NOAA GMGSI 开放数据](https://registry.opendata.aws/noaa-gmgsi/)
