@@ -9,7 +9,7 @@ const places=new Map([
   ['politics',{name:'政治',tag:'红砂航区',subject:'政治'}],
   ['math',{name:'数学',tag:'陨石高原',subject:'数学'}],
   ['computing',{name:'408',tag:'环面观测站',subject:'408'}],
-  ['exam',{name:'初试',tag:'核心恒星'}],
+  ['exam',{name:'初试',tag:'太阳 · 极紫外观测'}],
   ['trail',{name:'航迹',tag:'航行轨迹',title:'背诵打卡'}],
   ['logs',{name:'日志',tag:'日志中继站',title:'备考日记'}],
 ]);

@@ -61,6 +61,7 @@ npm run serve
 - 卫星共享几何与材质，场景只在选中时加载对应近景表面纹理。实例化用于限制绘制调用数。[Three.js InstancedMesh](https://threejs.org/docs/pages/InstancedMesh.html)
 - 光照使用各行星指向太阳的实际方向。地表、云层与土星环用太阳圆面的可见比例计算直射光。太阳的视半径随日心距离变化，计算采用均匀亮度的圆面近似。[NASA 食相几何说明](https://science.nasa.gov/eclipses/geometry/) · [NASA 技术报告](https://ntrs.nasa.gov/citations/20170003689)
 - 土星环用 Cassini UVIS 的径向法向光学厚度计算透光率和环影。视角在向阳面与背阳面之间变换时，着色器分别计算单次反射和透射。径向贴图由 `scripts/build-ring-profile.py` 从四份 PDS 数据表生成，构建时直接读取已保存的 WebP。源数据和配色见 [素材与许可证](素材与许可证.md)。[NASA《The Rings of Saturn》](https://www.nasa.gov/wp-content/uploads/2018/03/rings-of-saturn-2018-review-chapter.pdf)
+- 初试恒星使用历史极紫外全太阳图，差速旋转采用光球多普勒观测给出的纬度模型。飞抵太阳时，背景行星按实际日心距离和半径显示相对视大小，回到星图后恢复观测比例。[NASA SVS 全太阳图](https://svs.gsfc.nasa.gov/30362) · [Snodgrass 与 Ulrich 的太阳自转研究](https://articles.adsabs.harvard.edu/pdf/1990ApJ...351..309S)
 - 实跑 Three.js 的法线贴图与光泽材质示例，结合 NASA 摄影确定地表、边缘和暗部的曝光关系。作品索引与空间标签分别使用同一套银白、暖灰和深空底色，缩放和日期等控件仍由 HTML 提供。[Three.js 法线贴图示例](https://threejs.org/examples/webgl_materials_normalmap_object_space.html) · [Igloo 创作团队案例](https://www.awwwards.com/igloo-inc-case-study.html)
 
 ### 天体运动与显示比例

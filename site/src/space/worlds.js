@@ -430,21 +430,42 @@ function ringsMesh(radius, axis) {
   return { orbit, ring };
 }
 
-function starMaterial(textures, requestFrame) {
-  const material = new THREE.ShaderMaterial({
+function starMaterial() {
+  return new THREE.ShaderMaterial({
     vertexShader:vertex,
-    uniforms:{ atlas:{value:black}, clock:{value:0}, ready:{value:0} },
-    fragmentShader:
-      'varying vec2 tex; varying vec3 point; varying vec3 vNormal; uniform sampler2D atlas; uniform float clock; uniform float ready;\n'+
-      'void main(){ vec2 motion=vec2(sin(tex.y*31.+clock*.17)*.004,cos(tex.x*44.-clock*.1)*.002);\n'+
-      'vec3 surface=texture2D(atlas,tex+motion).rgb;\n'+
-      'float rim=pow(clamp(dot(normalize(cameraPosition-point),normalize(vNormal)),0.,1.),.35);\n'+
-      'float arc=.83+.17*sin(tex.x*21.+tex.y*13.+clock*.32);\n'+
-      'gl_FragColor=vec4(mix(vec3(2.4,.7,.18),surface*2.7,ready)*(.56+.44*rim)*arc,1.);\n'+
-      '#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+    uniforms:{atlas:{value:black},clock:{value:0},elapsedDays:{value:0},ready:{value:0}},
+    fragmentShader:`
+      varying vec2 tex;
+      varying vec3 point;
+      varying vec3 vNormal;
+      uniform sampler2D atlas;
+      uniform float clock;
+      uniform float elapsedDays;
+      uniform float ready;
+      void main() {
+        float latitude = (tex.y-.5)*3.14159265;
+        float height = sin(latitude);
+        float height2 = height*height;
+        // Sidereal photospheric rate, with the rigid IAU rotation already applied by the mesh.
+        float speed = 14.713-height2*(2.396+1.787*height2);
+        float longitude = tex.x-(speed-14.18440)*elapsedDays/360.;
+        float azimuth = 6.2831853*longitude;
+        float width = cos(latitude);
+        vec3 sphere = vec3(cos(azimuth)*width,height,sin(azimuth)*width);
+        vec2 drift = vec2(sin(dot(sphere,vec3(14.,13.,17.))+clock*.49),
+                         cos(dot(sphere,vec3(18.,23.,16.))-clock*.36))*.0015*width;
+        vec3 surface = texture2D(atlas,vec2(longitude,tex.y)+drift).rgb;
+        float activity = .18*surface.r+.72*surface.g+.10*surface.b;
+        float emission = mix(.65,.12+1.55*activity,ready);
+        float view = max(0.,dot(normalize(cameraPosition-point),normalize(vNormal)));
+        float limb = .80+.20*view;
+        vec3 spectrum = mix(vec3(1.,.39,.16),vec3(1.,.69,.41),smoothstep(.30,.75,activity))*2.35;
+        gl_FragColor = vec4(spectrum*limb*emission,1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
   });
-  textures.get('sun').then((asset)=>{material.uniforms.atlas.value=asset;material.uniforms.ready.value=1;requestFrame();}).catch(()=>{});
-  return material;
 }
 
 function solarCells() {
@@ -512,15 +533,15 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     const position = group.position;
     const { radius, sun, marker, map } = entry;
     const pole = new THREE.Vector3(0,1,0);
-    const sphereGeometry = entry.rings ? oblate : entry.id === 'english' ? front : sun || marker ? small : geometry;
+    const sphereGeometry = entry.rings ? oblate : entry.id === 'english' || sun ? front : marker ? small : geometry;
     let globeMaterial, clouds, atmosphere, rings, station;
 
     if (sun || marker) {
       if(sun) {
-        globeMaterial=starMaterial(textures,requestFrame);
-        const light=new THREE.Sprite(new THREE.SpriteMaterial({color:'#ee9c5b',map:halo,transparent:true,opacity:.74,
+        globeMaterial=starMaterial();
+        const light=new THREE.Sprite(new THREE.SpriteMaterial({color:'#e6ae79',map:halo,transparent:true,opacity:.54,
           blending:THREE.AdditiveBlending,depthWrite:false}));
-        light.scale.setScalar(radius*8.5);
+        light.scale.setScalar(radius*7.2);
         group.add(light);
       } else {
         globeMaterial=new THREE.MeshBasicMaterial({visible:false});
@@ -583,6 +604,14 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
 
   async function load(id, high = false) {
     const body = bodies.get(id);
+    if(body?.entry.sun) {
+      body.solarTexture ??= textures.get('sun-euv').then((texture)=>{
+        body.globe.material.uniforms.atlas.value=texture;
+        body.globe.material.uniforms.ready.value=1;
+        requestFrame();
+      }).catch(()=>{body.solarTexture=undefined;});
+      return body.solarTexture;
+    }
     const map = body?.entry.map;
     if (!map) return;
     if(body.rings && !body.rings.profile) {
@@ -634,11 +663,12 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     initial,
     pickables: [...bodies.values()].map(({ globe }) => globe),
     load,
-    update(days, elapsedDays, time, trueScale=0) {
+    update(days, elapsedDays, time, trueScale=0, nearSun=0) {
       for (const body of bodies.values()) {
         const {entry,globe,position,group,atmosphere,rings}=body;
         if(entry.sun) {
           globe.material.uniforms.clock.value=time;
+          globe.material.uniforms.elapsedDays.value=elapsedDays;
           align(body,days,0);
         }
         if(body.station) body.station.rotation.set(.38,time*.047+.96,.24);
@@ -654,7 +684,11 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
         }
         if(physical || entry.sun) {
           const ratio=(physical?.radiusKm ?? 695700)*chartUnitsPerAU/(astronomicalUnitKm*entry.radius);
-          const scale=THREE.MathUtils.lerp(1,ratio,trueScale);
+          let scale=THREE.MathUtils.lerp(1,ratio,trueScale);
+          if (physical && nearSun>0) {
+            const apparent=position.length()*physical.radiusKm/(body.distanceAU*astronomicalUnitKm*entry.radius);
+            scale=THREE.MathUtils.lerp(scale,apparent,nearSun);
+          }
           group.scale.setScalar(scale);
           if(physical) globe.material.uniforms.radius.value=entry.radius*scale;
           if(atmosphere) {
@@ -669,7 +703,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     quality(low) {
       for (const value of bodies.values()) {
         if(value.entry.marker) continue;
-        value.globe.geometry = value.entry.rings ? (low ? smallOblate : oblate) : low ? small : value.entry.id==='english' ? front : geometry;
+        value.globe.geometry = value.entry.rings ? (low ? smallOblate : oblate) : low ? small : value.entry.id==='english' || value.entry.sun ? front : geometry;
         if (value.globe.material.uniforms?.economy) value.globe.material.uniforms.economy.value = low ? 1 : 0;
         if(value.clouds) value.clouds.geometry = value.globe.geometry;
         if(value.atmosphere) {

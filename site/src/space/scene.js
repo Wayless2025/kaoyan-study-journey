@@ -82,7 +82,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
   let active = 'home', arrived = 'home', paused = false, disposed = false, inspecting = false;
   const epochDay=orbitDay(epoch);
   let day=epochDay, dateOffset=0;
-  let scaleBlend=0, trueScale=false;
+  let scaleBlend=0, solarBlend=0, trueScale=false;
   let orbitalDays=0, orbitalPlaying=false, reportedDate='';
   let yaw=-.23, pitch=.66, distance=1;
   const overview = {yaw,pitch,distance};
@@ -285,9 +285,12 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     const targetScale=trueScale&&active==='map' ? 1 : 0;
     scaleBlend=motion.matches ? targetScale : THREE.MathUtils.lerp(scaleBlend,targetScale,1-Math.exp(-dt*7));
     if(Math.abs(scaleBlend-targetScale)<.002) scaleBlend=targetScale;
-    planets.update(day,day-epochDay,time,scaleBlend);
+    const targetSolar=active==='exam' ? 1 : 0;
+    solarBlend=motion.matches ? targetSolar : THREE.MathUtils.lerp(solarBlend,targetSolar,1-Math.exp(-dt*5));
+    if(Math.abs(solarBlend-targetSolar)<.002) solarBlend=targetSolar;
+    planets.update(day,day-epochDay,time,scaleBlend,solarBlend);
     const inSpace=active!=='home' || controller.flying;
-    satellites.draw(day-epochDay,active,inSpace&&scaleBlend<.26,quality.tier===0);
+    satellites.draw(day-epochDay,active,inSpace&&scaleBlend<.26&&solarBlend<.26,quality.tier===0);
     const currentParent=satellites.bodies.get(active)?.parent.entry.id ?? active;
     for(const id of guides.keys()) satellites.illuminate(id===currentParent,planets.bodies.get(id));
     controller.update(dt,desired(active),!motion.matches,avoid);
