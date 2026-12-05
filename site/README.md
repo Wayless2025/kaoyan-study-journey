@@ -84,7 +84,8 @@ npm run serve
 - 行星中心取自 Horizons，以太阳为原点，使用 J2000 黄道坐标。表格为 2026 年 1 月 1 日至 2028 年 1 月 2 日的逐日位置和速度，采用 Hermite 插值，表外使用 JPL 长期轨道要素近似。轨道参考线由该日的位置和速度计算。[Horizons API](https://ssd-api.jpl.nasa.gov/doc/horizons.html) · [JPL 轨道要素](https://ssd.jpl.nasa.gov/planets/approx_pos.html)
 - 月球近景依 NAIF 的极轴、本初子午线与 13 组天平动项定向。土卫一近景使用 NASA 的带纹理与法线模型。[NAIF PCK00011](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/pck/pck00011.tpc) · [NASA 土卫一模型](https://science.nasa.gov/resource/mimas-3d-model/)
 - 土卫六近景以视线积分绘制橙色主雾和蓝色高空薄雾，随太阳方向呈现顺光和逆光。薄雾高度随季节变化，站内采用固定的 450 公里近似。[卡西尼自然色观测](https://science.nasa.gov/resource/highlighting-titans-hazes/)
-- 地球近景按 NOAA GMGSI 的红外观测重建云层。站点每 6 小时尝试同步公开源的最新一帧，按地理网格重采样，通过亮温估算云层不透明度，并用参考纹理填补极区和缺测格点。观测影像面板显示云图自己的采集时间。云图超过 36 小时、源不可用或进入备考日期回放时，切换到参考云层。[NOAA GMGSI 开放数据](https://registry.opendata.aws/noaa-gmgsi/)
+- 地球近景按 NOAA GMGSI 的红外观测重建云层。站点每次随提交部署及每 6 小时的计划部署都会尝试同步公开源的最新一帧，按地理网格重采样，通过亮温估算云层不透明度，并用参考纹理填补极区和缺测格点。观测影像面板显示云图自己的采集时间。云图超过 36 小时、源不可用或进入备考日期回放时，切换到参考云层。[NOAA GMGSI 开放数据](https://registry.opendata.aws/noaa-gmgsi/)
+- 地球地表定向使用 IERS 公布的极移、UT1 和天球极偏移，经过 ERFA 的 IAU 2006/2000A 变换及浏览器四元数插值。超出近期数据表的日期采用 IAU 主项。[USNO IERS Bulletin A](https://maia.usno.navy.mil/products/bulletin-a.htm) · [Astropy 的 IERS 数据说明](https://docs.astropy.org/en/stable/utils/iers.html)
 - 「观测比例」保留方向、偏心率和相对相位，并拉开各行星和卫星的视觉尺度。「等比例」把日心距离与行星直径用同一倍率绘制，并叠加用于定位的光点。点「播放公转」可按 1 秒模拟 7 天浏览约一个地球年，随时暂停或回到基准日。公转播放和备考时间轴各自有独立控制。
 - 天然卫星投向行星的食影按照原始星历距离、卫星实际半径和太阳视圆面重叠面积计算。卫星与航天器进入母行星影区时也会按太阳可见比例变暗。遮挡计算使用等效球体，暗面保留微弱的间接光近似。[JPL 行星物理参数](https://ssd.jpl.nasa.gov/planets/phys_par.html) · [土星环资料](https://science.nasa.gov/saturn/facts/)
 - 首屏大气在视线和太阳方向上积分分子及气溶胶衰减，分子、气溶胶的密度标高分别为 8 公里和 1.2 公里。浏览器使用三波段单次散射，低档采用少量采样。[Eric Bruneton 的大气散射资料](https://ebruneton.github.io/precomputed_atmospheric_scattering/)

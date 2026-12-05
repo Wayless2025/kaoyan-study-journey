@@ -6,7 +6,7 @@ import { createStudyMarkers } from './study-markers.js';
 import { createObservedOrbits } from './observed-orbits.js';
 import { createStarField } from './stars.js';
 import { createZodiacalSky } from './zodiacal.js';
-import { astronomicalUnitKm, chartUnitsPerAU, obliquity, orbitCalendarDate, orbitDay, physicalBodies } from './ephemeris.js';
+import { astronomicalUnitKm, chartUnitsPerAU, obliquity, orbitCalendarDate, orbitDay, physicalBodies, utcFromTdb } from './ephemeris.js';
 
 export { catalog };
 
@@ -15,7 +15,6 @@ const radians = THREE.MathUtils.degToRad;
 const orbitPitchLimit = radians(79);
 const tdbFromUtc=(stamp)=>(stamp+69.184)/86400+2440587.5-2451545;
 const tdbDayNow=()=>tdbFromUtc(Date.now()/1000);
-const utcFromTdb=(day)=>(day+2451545-2440587.5)*86400-69.184;
 
 function traceTrajectory(checkins) {
   const path = new THREE.Group();
@@ -648,6 +647,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
         report.catalogueStars=stars.count();
         report.zodiacalUpdates=dust.updates();
         report.earthCloudDate=planets.projectionDate('english');
+        report.measuredEarthFrame=planets.bodies.get('english').measuredOrientation;
         report.solarDiscDate=planets.projectionDate('exam');
         report.observedReplay=observedReplay ? {...observedReplay} : null;
         report.observedSpacing=spacingBlend;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds } from './ephemeris.js';
-import { alignSphere } from './frames.js';
+import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds, utcFromTdb } from './ephemeris.js';
+import { alignSphere, sampleEarthFrame } from './frames.js';
 import referenceVectors from './ephemeris-vectors.json';
 
 export const catalog = [
@@ -45,8 +45,10 @@ function orientationFrame() {
   const matrix=new THREE.Matrix4();
   const spinAxis=new THREE.Vector3(0,1,0);
   const rotation=new THREE.Quaternion();
-  return function align(body, days, drift) {
-    alignSphere(body.globe.quaternion,rotationAngles(body.entry.id,days),body.pole);
+  return function align(body, days, drift, earthFrame) {
+    body.measuredOrientation=body.entry.id==='english' && sampleEarthFrame(earthFrame,utcFromTdb(days),body.globe.quaternion);
+    if(body.measuredOrientation)body.pole.copy(spinAxis).applyQuaternion(body.globe.quaternion);
+    else alignSphere(body.globe.quaternion,rotationAngles(body.entry.id,days),body.pole);
     if(body.rings) {
       body.rings.orbit.quaternion.setFromUnitVectors(spinAxis,body.pole);
     }
@@ -234,16 +236,21 @@ const planetFragment = `
     float solar = dot(n, toSun);
     float dawn = smoothstep(-.09, .18, solar);
     float daylight = daylightOfDisc(solar);
-    float shadow = openSun(point,toSun);
+    float transmission = openSun(point,toSun);
+    float shadow = transmission;
+    float cloudMask = 0.;
     if (earth > .5) {
       vec3 ground = point-body;
-      float sunPath = dot(ground,toSun);
-      float cloudRadius = radius*1.0026;
-      float travel = -sunPath + sqrt(max(0.,sunPath*sunPath+cloudRadius*cloudRadius-dot(ground,ground)));
+      float travel = 0.;
+      if(economy<.5) {
+        float sunPath = dot(ground,toSun);
+        float cloudRadius = radius*1.0026;
+        travel = -sunPath + sqrt(max(0.,sunPath*sunPath+cloudRadius*cloudRadius-dot(ground,ground)));
+      }
       vec3 cloudLocation = normalize(cloudFrame*(ground+travel*toSun));
       vec2 cloudUV = vec2(fract(atan(cloudLocation.z,-cloudLocation.x)/6.2831853),.5+asin(cloudLocation.y)/3.14159265);
-      float cloudShadow = texture2D(cloud, cloudUV).r;
-      shadow *= 1. - .39 * smoothstep(.12,.82,cloudShadow) * dawn;
+      cloudMask = texture2D(cloud, cloudUV).r;
+      shadow *= 1. - .39 * smoothstep(.12,.82,cloudMask) * dawn;
       float neutral = dot(surface, vec3(.2126,.7152,.0722));
       surface = mix(surface,vec3(neutral),.11+.22*smoothness);
     }
@@ -279,6 +286,12 @@ const planetFragment = `
     if (airless > .5 || martian > .5) sunlight = vec3(1.08,1.05,1.01);
     vec3 outColor = surface * diffuse * sunlight + sheen;
     if (earth > .5) outColor += texture2D(night,tex).rgb * (1. - smoothstep(-.23,-.06,solar)) * .28;
+    if (earth > .5 && economy>.5) {
+      float cloudAlpha=(1.-exp(-3.4*pow(cloudMask,1.52)))*.92;
+      float cloudLight=.004+sunlightGain*transmission*.93*daylight;
+      vec3 cloudColor=mix(vec3(.99,.70,.52),vec3(.99,1.,1.02),smoothstep(-.05,.23,solar))*cloudLight;
+      outColor=mix(outColor,cloudColor,cloudAlpha);
+    }
     gl_FragColor = vec4(outColor, 1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -588,7 +601,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
   const halo = glowTexture();
   const pending = new Map();
   const align=orientationFrame();
-  let earthLayers, cloudRequest, cloudSnapshot;
+  let earthLayers, cloudRequest, cloudSnapshot, earthFrame, orientationRequest;
   let referenceCloud=black;
 
   for (const entry of catalog) {
@@ -681,6 +694,14 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     }
     const map = body?.entry.map;
     if (!map) return;
+    if(map==='earth')orientationRequest ??= fetch('./assets/observation/earth-orientation.json',{signal:AbortSignal.timeout(7000)})
+      .then(async (response)=>{
+        if(!response.ok)return;
+        const frame=await response.json();
+        if(!Number.isFinite(frame.start) || !(frame.step>0) || !Array.isArray(frame.rows) || frame.rows.length<2)return;
+        earthFrame=frame;
+        requestFrame();
+      }).catch(()=>{orientationRequest=undefined;});
     if(body.rings && !body.rings.profile) {
       body.rings.profile=textures.get('ring-profile').then((texture)=>{
         body.rings.ring.material.uniforms.atlas.value=texture;
@@ -807,7 +828,7 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           position.set(precise.x*scale,precise.y*scale,precise.z*scale);
           globe.material.uniforms.solarDisc.value=Math.asin(695700/(body.distanceAU*astronomicalUnitKm));
           globe.material.uniforms.sunlightGain.value=(precise.semiMajorAU/body.distanceAU)**2;
-          align(body,days,body.cloudDate ? 0 : elapsedDays*.46);
+          align(body,days,body.cloudDate ? 0 : elapsedDays*.46,earthFrame);
         }
       }
       const observer=bodies.get(localView);
@@ -841,7 +862,10 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
         if(value.entry.marker) continue;
         value.globe.geometry = value.entry.rings ? (low ? smallOblate : oblate) : low ? small : value.entry.id==='english' || value.entry.sun ? front : geometry;
         if (value.globe.material.uniforms?.economy) value.globe.material.uniforms.economy.value = low ? 1 : 0;
-        if(value.clouds) value.clouds.geometry = value.globe.geometry;
+        if(value.clouds) {
+          value.clouds.geometry = value.globe.geometry;
+          value.clouds.visible = !low;
+        }
         if(value.atmosphere) {
           value.atmosphere.geometry = value.globe.geometry;
           value.atmosphere.material.uniforms.economy.value = low ? 1 : 0;

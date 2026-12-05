@@ -20,6 +20,7 @@ const wrap = (angle) => angle - tau * Math.floor((angle + Math.PI) / tau);
 // Noon in Beijing is 04:00 UTC. The fixed conversion is valid for the
 // 2026–2028 reference series at the currently known UTC leap-second offset.
 export const orbitDay = (date) => (Date.parse(date + 'T04:00:00Z') - J2000 + 69184) / 86400000;
+export const utcFromTdb = (days) => J2000/1000+days*86400-69.184;
 export const orbitCalendarDate = (days) => new Date(J2000+days*86400000-69184+8*3600000).toISOString().slice(0,10);
 
 export const physicalBodies = {

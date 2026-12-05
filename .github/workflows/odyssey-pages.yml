@@ -30,13 +30,11 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       - name: 刷新卫星星历和观测影像
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         working-directory: site
         run: |
           python3 scripts/refresh-observation-orbits.py
           python3 scripts/refresh-observation-images.py
       - name: 刷新 NOAA 地球红外云层
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         continue-on-error: true
         working-directory: site
         run: |
@@ -44,14 +42,16 @@ jobs:
           "$RUNNER_TEMP/odyssey-weather/bin/pip" install netCDF4 Pillow
           "$RUNNER_TEMP/odyssey-weather/bin/python" scripts/refresh-earth-clouds.py
       - name: 刷新哈勃望远镜的公开轨道
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         continue-on-error: true
         working-directory: site
         run: |
           "$RUNNER_TEMP/odyssey-weather/bin/pip" install astropy sgp4
           "$RUNNER_TEMP/odyssey-weather/bin/python" scripts/refresh-hubble-orbit.py
+      - name: 刷新地球定向样本
+        continue-on-error: true
+        working-directory: site
+        run: '"$RUNNER_TEMP/odyssey-weather/bin/python" scripts/refresh-earth-orientation.py'
       - name: 刷新太阳向地一侧的极紫外观测
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         continue-on-error: true
         working-directory: site
         run: '"$RUNNER_TEMP/odyssey-weather/bin/python" scripts/refresh-solar-disc.py'
