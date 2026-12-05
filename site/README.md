@@ -22,7 +22,7 @@ npm run serve
 | --- | --- |
 | `src/space/worlds.js` | 行星表面、IAU 自转、云层投影、单次大气散射、扁球土星与环面遮挡 |
 | `src/space/scene.js` | 一个 Three.js 场景和渲染循环，J2000 星空、可切换比例的观测星图、真实日期的打卡航迹 |
-| `src/space/ephemeris.js` | 运动插值、开普勒方程、天体朝向、卫星周期和日蚀估计 |
+| `src/space/ephemeris.js` | 运动插值、开普勒方程、天体朝向、卫星周期和食相计算 |
 | `src/space/ephemeris-vectors.json` | 四颗行星日心黄道坐标与速度，单位 AU 与 AU/日 |
 | `src/space/satellites.js` | 远景光点、近景实例化卫星、试卷系列椭圆轨道、蚀相和近景地貌 |
 | `src/records.js` | 共享筛选、日期优先级、作品链接与确定性的轨道参数 |
@@ -38,7 +38,7 @@ npm run serve
 
 - 作品归档继续使用现有的 `archive-manifest.json`。构建按作品 ID 去重、生成空间索引并检查原图路径。新作品完成常规归档并提交后，GitHub Actions 会核验并部署，卫星随数据自动出现。
 - 构建将原图按需发布到同源静态站，打开档案后才请求图片。发布包内为这些图片预留 300 MiB，超出时沿用原仓库图片链接。Git 中仍共用同一份原图。
-- 四科的每篇作品各对应一颗天体。真题、模拟卷、专项和错题分在各自的轨道带，「开始冲刺」为学习航标。系列决定主轨道，作品编号决定少量轨道偏差与地貌。原归档的历程类作品在时间轴与任务档案中可查。
+- 四科的每篇作品各对应一颗天体。真题、模拟卷、专项和错题分在各自的轨道带，「开始冲刺」为学习航标。轨道倾角相对于母星的赤道面定义，土星轨道带贴近环面，虚拟卫星沿顺行方向同步自转。系列决定主轨道，作品编号决定少量轨道偏差与地貌。虚拟天体在观测画面里放大五倍，凌日投影使用模型本身的半径。原归档的历程类作品在时间轴与任务档案中可查。
 - 时间航行优先使用实际作答日期，缺失时按公开发布日让天体出现。作品详情仍分别展示作答日、发布日和用时。打卡和日记保留其所属学习日。
 - 星图可以展开「航行目录」，飞抵学科后可以展开「查找考试天体」，筛选与星图联动。作品地址 `#work/作品ID` 可直接进入停靠点，`#record/作品ID` 可分享档案。按 `/` 进入快速搜索。
 - 背诵航迹的每个点对应一条真实学习日记录，空间路径为艺术映射。每个应用保留自己的数量口径。
@@ -59,6 +59,7 @@ npm run serve
 - [Splatlas](https://splatlas.space/) 展示了太阳照明、星环和真实地貌的重要性。此处使用有明确授权的行星纹理与本项目 Shader，以控制浏览器成本。
 - [Codrops 的 3D 动效案例](https://tympanus.net/codrops/2025/11/19/how-to-build-cinematic-3d-scroll-experiences-with-gsap/) 提供了镜头与排版统一的参考。本站直接以真实时间差控制轨迹，保留浏览器默认键盘行为。
 - 卫星共享几何与材质，场景只在选中时加载对应近景表面纹理。实例化用于限制绘制调用数。[Three.js InstancedMesh](https://threejs.org/docs/pages/InstancedMesh.html)
+- 光照使用各行星指向太阳的实际方向。地表、云层与土星环用太阳圆面的可见比例计算直射光。太阳的视半径随日心距离变化，计算采用均匀亮度的圆面近似。[NASA 食相几何说明](https://science.nasa.gov/eclipses/geometry/) · [NASA 技术报告](https://ntrs.nasa.gov/citations/20170003689)
 - 实跑 Three.js 的法线贴图与光泽材质示例，结合 NASA 摄影确定地表、边缘和暗部的曝光关系。作品索引与空间标签分别使用同一套银白、暖灰和深空底色，缩放和日期等控件仍由 HTML 提供。[Three.js 法线贴图示例](https://threejs.org/examples/webgl_materials_normalmap_object_space.html) · [Igloo 创作团队案例](https://www.awwwards.com/igloo-inc-case-study.html)
 
 ### 天体运动与显示比例

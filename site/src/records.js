@@ -54,14 +54,17 @@ export function orbitFor(record, parentRadius, rings, lane=false) {
   const year=Number(record.year)||0;
   const number=Number(record.textNumber)||'一二三四五六七八九十'.indexOf(record.volume?.at(-1))+1;
   const order=number>0 ? number*.104 : year>0 ? (year % 31)*.031 : hash(`phase:${record.id}`);
+  const marker=learningRecord(record);
+  const size=marker ? .15 : .106+hash(`size:${record.id}`)*.108;
   return {
     radius: parentRadius*radiusInRadii,
     phase: (group+order+(hash(`phase:${record.id}`)-.5)*.044)*Math.PI*2,
-    tilt: (physical?.tilt ?? 0)*.55+(group-.5)*.33+spread*.055,
+    tilt: (group-.5)*(rings ? .057 : .33)+spread*(rings ? .026 : .055),
     node: hash(`node:${record.orbitGroup}`)*Math.PI*2,
     eccentricity: .014+group*.054+Math.abs(spread)*.02,
     periodDays: satellitePeriod(physical?.gravity ?? 398600.44,(physical?.radiusKm ?? 6378.137)*radiusInRadii),
-    size: learningRecord(record) ? .15 : .106+hash(`size:${record.id}`)*.108,
-    shape: learningRecord(record) ? 3 : Math.floor(hash(`stone:${record.id}`)*3),
+    size,
+    shadowRadius:size/5,
+    shape: marker ? 3 : Math.floor(hash(`stone:${record.id}`)*3),
   };
 }

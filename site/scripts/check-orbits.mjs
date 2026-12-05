@@ -11,10 +11,18 @@ const root=resolve(fileURLToPath(new URL('../..',import.meta.url)));
 const original=await buildData(root);
 const vectors=JSON.parse(await readFile(join(root,'site','src','space','ephemeris-vectors.json'),'utf8'));
 const date=orbitDay('2026-12-19');
-const mercury=sampledOrbit(vectors,'math',date);
 // Independent Horizons request at 2026-12-19 12:00 UTC+8, planet center and AU.
-const [x,y,z]=[-.2095860003097061,-.4125634739745198,-.01449404373181718];
-assert.ok(Math.hypot(mercury.x-x,-mercury.z-y,mercury.y-z)*astronomicalUnitKm<.15);
+const reference={
+  math:[-.2095860003097061,-.4125634739745198,-.01449404373181718],
+  english:[.05361119325028531,.9824817592470635,-.00006411071918078745],
+  politics:[-.8852305327889376,1.377458359321953,.05057189035274676],
+  computing:[9.141676969270506,2.197280485736353,-.4021622195931634],
+};
+for (const [id,[x,y,z]] of Object.entries(reference)) {
+  const modeled=sampledOrbit(vectors,id,date);
+  const distance=Math.hypot(modeled.x-x,-modeled.z-y,modeled.y-z)*astronomicalUnitKm;
+  assert.ok(distance<.15,`${id} 星历偏差 ${distance} km`);
+}
 assert.equal(sampledOrbit(vectors,'math',vectors.start-4),null);
 for (const eccentricity of [.015,.082,.2056]) {
   const mean=.96;
@@ -23,7 +31,17 @@ for (const eccentricity of [.015,.082,.2056]) {
 }
 assert.equal(eclipseLight(0,.3,.005),0);
 assert.equal(eclipseLight(.9,.3,.005),1);
-assert.ok(Math.abs(eclipseLight(.3,.3,.005)-.5)<1e-11);
+assert.equal(eclipseLight(0,.0025,.005),.75);
+const equalDiscs=1-(2*Math.PI/3-Math.sqrt(3)/2)/Math.PI;
+assert.ok(Math.abs(eclipseLight(.005,.005,.005)-equalDiscs)<1e-11);
+const alongLimb=eclipseLight(.3,.3,.005);
+assert.ok(alongLimb>.5 && alongLimb<.503);
+let previousLight=0;
+for(let step=0;step<=100;step++) {
+  const light=eclipseLight(.2998+step*.000004,.3,.0002);
+  assert.ok(light>=previousLight && light<=1);
+  previousLight=light;
+}
 const adjusted=original.practices.filter(({scoreExpression})=>scoreExpression==='145-5');
 assert.ok(adjusted.length>0 && adjusted.every(({score,max})=>score===140 && max===145));
 const sprint=original.practices.find(({title})=>title==='开始冲刺');
@@ -37,7 +55,10 @@ for (const record of original.practices) {
   const start=moonPosition(orbit,0,{});
   const end=moonPosition(orbit,orbit.periodDays,{});
   assert.ok(Math.hypot(start.x-end.x,start.y-end.y,start.z-end.z)<1e-9);
-  if(record.subject==='408') assert.ok(orbit.radius*(1-orbit.eccentricity)>4.8*2.34);
+  if(record.subject==='408') {
+    assert.ok(orbit.radius*(1-orbit.eccentricity)>4.8*2.34);
+    assert.ok(Math.abs(orbit.tilt)<.042);
+  }
   originalOrbits.set(workTarget(record.id),orbit);
 }
 assert.equal(originalOrbits.size,original.practices.filter((record)=>subjectOrbits.has(record.subject)).length);

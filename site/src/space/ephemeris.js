@@ -116,9 +116,21 @@ export function satellitePeriod(gravity, radiusKm) {
   return tau * Math.sqrt(radiusKm ** 3 / gravity) / 86400;
 }
 
-export function eclipseLight(separation, angularPlanet, angularSun) {
-  const partial=Math.max(0,Math.min(1,(separation-angularPlanet+angularSun)/(angularSun*2)));
-  return partial*partial*(3-2*partial);
+// Area covered by two projected discs. Normalize by the radius of the Sun
+// so the same calculation applies to both a planetary eclipse and a transit.
+export function eclipseLight(separation, angularOccluder, angularSun) {
+  if (separation >= angularOccluder+angularSun) return 1;
+  const radius=angularOccluder/angularSun;
+  if (separation <= Math.abs(angularOccluder-angularSun)) return Math.max(0,1-radius*radius);
+  const distance=separation/angularSun;
+  const offset=((distance-radius)*(distance+radius)+1)/(2*distance);
+  const other=distance-offset;
+  const height=Math.sqrt(Math.max(0,1-offset*offset));
+  const cap=(angle)=>angle<.16
+    ? angle**3*(2/3-angle*angle*(2/15-angle*angle*4/315))
+    : angle-Math.sin(angle)*Math.cos(angle);
+  const area=cap(Math.atan2(height,offset))+radius*radius*cap(Math.atan2(height,other));
+  return Math.max(0,Math.min(1,1-area/Math.PI));
 }
 
 export function moonPosition(orbit, elapsedDays, target) {

@@ -296,8 +296,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, onSelect, 
     satellites.starDistances(physicalDistances);
     satellites.draw(day-epochDay, active, inSpace&&scaleBlend<.26);
     const currentParent=satellites.bodies.get(active)?.parent.entry.id ?? active;
-    for(const id of physicalDistances.keys()) satellites.illuminate(id===currentParent,
-      planets.bodies.get(id),physicalDistances.get(id));
+    for(const id of physicalDistances.keys()) satellites.illuminate(id===currentParent,planets.bodies.get(id));
     controller.update(dt,desired(active),!motion.matches,avoid);
     if (Math.abs(offsetX-controller.offsetX)>.00012 || Math.abs(offsetY-controller.offsetY)>.00012) {
       offsetX=controller.offsetX; offsetY=controller.offsetY;
