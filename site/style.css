@@ -154,8 +154,9 @@ body[data-scene="map"] .transition-actions { right: 5vw; bottom: 9rem; }
 .live-observation #live-image[hidden] {display:none;}
 .observed-orbits {position:absolute;z-index:3;top:8rem;right:5vw;width:min(15rem,calc(100vw - 2.3rem));text-align:right;}
 .observed-orbits summary {cursor:pointer;min-height:2.5rem;padding:.55rem .35rem;text-decoration:underline;text-underline-offset:.3em;}
-.observed-orbits[open] {padding:.4rem .65rem;background:#0c111ae8;border:1px solid var(--line);text-align:left;}
+.observed-orbits[open] {max-height:calc(100dvh - 9rem);overflow:auto;padding:.4rem .65rem;background:#0c111ae8;border:1px solid var(--line);text-align:left;}
 .observed-orbits #observed-list {display:grid;}
+.observed-orbits #observed-clock {border-block-start:1px solid var(--line);margin-block-start:.35rem;}
 .observed-orbits button {text-align:left;}
 .observed-orbits button[aria-pressed="true"] {color:#efc284;}
 .observed-orbits p {font-size:.75rem;color:var(--dim);margin:.4rem .35rem;}

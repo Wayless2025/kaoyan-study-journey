@@ -18,6 +18,9 @@ const places=new Map([
 const labels=new Map();
 const status=$('view-status');
 const modes=['auto','low','high'];
+const orbitTime=new Intl.DateTimeFormat('zh-CN',{
+  timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,
+});
 const scopes=new Map();
 let mode='auto';
 let graphics=null;
@@ -369,6 +372,23 @@ function renderObserved() {
     list.append(button);
   }
 }
+function updateObservedClock(clock) {
+  $('observed-clock').hidden=!clock;
+  if(!clock)return;
+  const playing=Boolean(clock.playing);
+  const recorded=clock.stamp!=null;
+  const complete=recorded && clock.stamp>=clock.end;
+  const play=$('observed-play');
+  play.textContent=playing ? '暂停轨迹' : '播放轨迹';
+  play.setAttribute('aria-pressed',String(playing));
+  play.disabled=complete;
+  $('observed-reset').hidden=!recorded;
+  const rate='1 秒模拟 '+clock.rate/60+' 分钟';
+  const time=recorded ? ' · 北京时间 '+orbitTime.format(new Date(clock.stamp*1000)) : '';
+  $('observed-time').textContent=rate+time+(complete ? ' · 已到星历段末尾' : '');
+}
+$('observed-play').onclick=()=>graphics?.playObserved();
+$('observed-reset').onclick=()=>graphics?.resetObserved();
 function toggleStudy() {
   if(studyMarkers || scoresVisible) {
     studyMarkers=scoresVisible=false;
@@ -447,6 +467,7 @@ async function run() {
       onSkyDate(date){orbitalDate=date;updateMapCaption();},
       onOrbitEnd(){setOrbitalPlayback(false);},
       onObserved:renderObserved,
+      onObservedClock:updateObservedClock,
     });
   }
   if(!graphics) showFallback();

@@ -232,7 +232,16 @@ export function createObservedOrbits(world, planets, assets, redraw) {
     }
   }
 
-  return {entries,load,update,illuminate,available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
+  function segmentEnd(id,stamp) {
+    const series=trajectories?.[id];
+    if(!interpolateObserved(series,stamp,vector))return stamp;
+    const rows=series.rows;
+    const first=rows.findIndex(([time])=>time>=stamp);
+    const next=rows.findIndex((row,index)=>index>first && row[7]!==rows[first][7]);
+    return rows[next<0 ? rows.length-1 : next-1][0];
+  }
+
+  return {entries,load,update,illuminate,segmentEnd,available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
     disposed=true;
     decoder?.dispose();
     const geometries=new Set([sphere]),materials=new Set();
