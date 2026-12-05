@@ -148,7 +148,7 @@ export function createSatellites(world, planets, records, textures, redraw) {
     return eclipseLight(angular,size,starRadius);
   }
 
-  function draw(time, active, show, economy=false) {
+  function draw(time, active, show, economy=false, localView=null, perspective=0) {
     const selected=bodies.get(active);
     observing=selected;
     if(show && !economy && (selected || clusters.has(active))) loadClusters();
@@ -158,6 +158,8 @@ export function createSatellites(world, planets, records, textures, redraw) {
       const parent=planets.get(id);
       const close=id===active || selected?.parent.entry.id===id;
       const pointsOnly=!close || economy;
+      const opacity=localView && localView!==id ? 1-perspective : 1;
+      const visibleCluster=show && opacity>.001;
       frame.setFromUnitVectors(spinAxis,parent.pole);
       const starRadius=parent.globe.material.uniforms.solarDisc.value;
       if(close) solarDirection.copy(origin).sub(parent.position).normalize();
@@ -165,7 +167,7 @@ export function createSatellites(world, planets, records, textures, redraw) {
       for (const {display,matching,shape} of meshes) {
         let count=0;
         for (const body of matching) {
-          body.visible=show && (!date || (body.date && body.date<=date)) && (body===selected || !close ||
+          body.visible=visibleCluster && (!date || (body.date && body.date<=date)) && (body===selected || !close ||
             ((!group || body.record.orbitGroup===group) && (!eligible || eligible.has(body.record.id))));
           if (body.visible || body===selected) move(body,time,frame);
           if (!body.visible) continue;
@@ -207,6 +209,7 @@ export function createSatellites(world, planets, records, textures, redraw) {
       }
       dots.visible=pointCount>0;
       dots.material.size=close ? 2 : 1.5;
+      dots.material.opacity=.87*opacity;
       dots.geometry.setDrawRange(0,pointCount);
       if(pointCount) {
         dots.geometry.attributes.position.needsUpdate=true;

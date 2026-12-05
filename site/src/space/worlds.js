@@ -14,6 +14,7 @@ export const catalog = [
 
 export const byPlanet = new Map(catalog.map((item) => [item.id, item]));
 const sunPosition = new THREE.Vector3(...byPlanet.get('exam').position);
+const solarCenter = {x:0,y:0,z:0};
 
 export function ephemerisAt(id, days) {
   return sampledOrbit(referenceVectors,id,days) ?? heliocentric(id,days);
@@ -687,9 +688,9 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
     initial,
     pickables: [...bodies.values()].map(({ globe }) => globe),
     load,
-    update(days, elapsedDays, time, trueScale=0, nearSun=0) {
+    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0) {
       for (const body of bodies.values()) {
-        const {entry,globe,position,group,atmosphere,rings}=body;
+        const {entry,globe,position}=body;
         if(entry.sun) {
           globe.material.uniforms.clock.value=time;
           globe.material.uniforms.elapsedDays.value=elapsedDays;
@@ -706,12 +707,21 @@ export function createWorlds(scene, textures, requestFrame, priority = 'home') {
           globe.material.uniforms.solarDisc.value=Math.asin(695700/(body.distanceAU*astronomicalUnitKm));
           align(body,days,elapsedDays*.46);
         }
+      }
+      const observer=bodies.get(localView);
+      const origin=observer?.ephemeris ?? solarCenter;
+      for (const body of bodies.values()) {
+        const {entry,globe,position,group,atmosphere,rings}=body;
+        const physical=physicalBodies[entry.id];
         if(physical || entry.sun) {
-          const ratio=(physical?.radiusKm ?? 695700)*chartUnitsPerAU/(astronomicalUnitKm*entry.radius);
+          const bodyRadiusKm=physical?.radiusKm ?? 695700;
+          const ratio=bodyRadiusKm*chartUnitsPerAU/(astronomicalUnitKm*entry.radius);
           let scale=THREE.MathUtils.lerp(1,ratio,trueScale);
-          if (physical && nearSun>0) {
-            const apparent=position.length()*physical.radiusKm/(body.distanceAU*astronomicalUnitKm*entry.radius);
-            scale=THREE.MathUtils.lerp(scale,apparent,nearSun);
+          if (observer && body!==observer && perspective>0) {
+            const {x,y,z}=body.ephemeris ?? solarCenter;
+            const distanceKm=Math.hypot(x-origin.x,y-origin.y,z-origin.z)*astronomicalUnitKm;
+            const apparent=position.distanceTo(observer.position)*bodyRadiusKm/(distanceKm*entry.radius);
+            scale=THREE.MathUtils.lerp(scale,apparent,perspective);
           }
           group.scale.setScalar(scale);
           if(physical) globe.material.uniforms.radius.value=entry.radius*scale;
