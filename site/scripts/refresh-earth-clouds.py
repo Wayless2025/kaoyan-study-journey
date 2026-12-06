@@ -19,7 +19,7 @@ SITE = Path(__file__).resolve().parents[1]
 BUCKET = 'https://noaa-gmgsi-pds.s3.amazonaws.com/'
 META = SITE / 'assets/observation/earth-clouds.json'
 TEXTURE = SITE / 'assets/worlds/earth-cloud-observed.webp'
-WIDTH, HEIGHT = 2048, 1024
+WIDTH, HEIGHT = 3072, 1536
 
 
 def latest_url():
@@ -101,7 +101,7 @@ def main():
         image, metadata = cloud_texture(sample)
         metadata['url'] = source
         image.save(TEXTURE, quality=88, method=6)
-        META.write_text(json.dumps(metadata)+'\n', encoding='utf-8')
+        META.write_text(json.dumps(metadata)+'\n', encoding='utf-8', newline='\n')
         print(f'NOAA infrared cloud snapshot: {metadata["captured"]} ({TEXTURE.stat().st_size:,} bytes)')
 
 

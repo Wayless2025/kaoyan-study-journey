@@ -130,6 +130,8 @@ function filterSpace() {
   if(map&&mapMode==='study')for(const [id,label] of labels) {
     const subject=places.get(id).subject;
     if(subject)label.dataset.works=recordCounts(mapRecords.filter((record)=>record.subject===subject),cutoff).mapped;
+    else if(id==='trail')label.dataset.works=store.trail.filter(({date})=>!cutoff || date<=cutoff).length;
+    else if(id==='logs')label.dataset.works=store.logs.filter(({date})=>!cutoff || date<=cutoff).length;
   }
   $('chart-count').textContent=mapMode==='study' ? (filteredMap ? `筛选后 ${visibleCount} 条 · 共 ${mapped} 条可定位`
     : `${mapped} 条可定位 · ${total} 条档案记录`) : '太阳系';
@@ -371,7 +373,7 @@ function applyState(id) {
   if(record || place) {
     const cinematic=mapMode==='cinema' && physicalNames[id];
     $('brief-tag').textContent=record ? `${record.subject} / ${record.orbitGroup}`
-      : id==='exam' ? '极紫外盘面 · 日冕增强示意' : cinematic ? place.subject : place.tag;
+      : id==='exam' ? '太阳光球 · 日冕增强示意' : cinematic ? place.subject : place.tag;
     $('brief-title').textContent=record ? workTitle(record) : cinematic || place.subject || place.title || (id==='exam' ? '初试' : place.tag);
     $('brief-summary').textContent=describe(id);
     if(record) {
@@ -472,15 +474,19 @@ for(const [id,place] of places){
   if(place.subject)label.dataset.subject=place.subject;
   label.onclick=()=>fly(id);
   label.onpointerenter=(event)=>{
-    if(event.pointerType!=='touch')showHover(id,{x:event.clientX,y:event.clientY});
+    if(event.pointerType==='touch')return;
+    graphics?.highlight(id);
+    showHover(id,{x:event.clientX,y:event.clientY});
   };
-  label.onpointerleave=()=>showHover(null);
+  const clearLabel=()=>{graphics?.highlight(null);showHover(null);};
+  label.onpointerleave=clearLabel;
   label.onfocus=()=>{
     if(!label.matches(':focus-visible'))return;
     const anchor=label.getBoundingClientRect();
+    graphics?.highlight(id);
     showHover(id,{x:anchor.right,y:anchor.bottom});
   };
-  label.onblur=()=>showHover(null);
+  label.onblur=clearLabel;
   $('world-labels').append(label);
   labels.set(id,label);
 }

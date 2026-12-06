@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { orbitFor, recordHash, subjectOrbits, workDate, workTarget } from '../records.js';
+import { learningRecord, orbitFor, recordHash, subjectOrbits, workDate, workTarget } from '../records.js';
 import { moonPosition } from './ephemeris.js';
 import { releaseModel } from './models.js';
 
@@ -9,6 +9,18 @@ const lowerScore=new THREE.Color('#5491c4');
 const upperScore=new THREE.Color('#efc284');
 const neutral=new THREE.Color('#c4c7ce');
 const hues=['#bcd1e4','#dec0a0','#c4cbd0','#c3ced8','#e4d1b7'].map((hex)=>new THREE.Color(hex));
+const terrain={
+  真题:{model:'study-rock',color:'#bcc2c5',roughness:.78,profile:[.99,.97,1.02]},
+  模拟题:{model:'deimos',color:'#a7a099',roughness:.93,profile:[1.19,.79,.97]},
+  错题集:{model:'study-rock',color:'#888e97',roughness:.97,profile:[1.06,.71,1.17]},
+};
+
+function appearance(record) {
+  const seed=recordHash(`shape:${record.id}`);
+  const surface=terrain[record.kind] ?? (learningRecord(record) ? null : terrain.真题);
+  const axes=(surface?.profile ?? [1,1,1]).map((base,index)=>base*(.93+.14*recordHash(`${record.id}:axis:${index}`)));
+  return {surface,axes,seed,spin:.034+.060*recordHash(`${record.id}:spin`)};
+}
 
 export function createStudyMarkers(world,planets,records,models,requestFrame) {
   const bodies=new Map(),clusters=new Map();
@@ -18,25 +30,51 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
   const focus=new THREE.Group();
   const stoneMaterial=new THREE.MeshStandardMaterial({color:'#b3a99e',roughness:.96});
   const placeholder=new THREE.Mesh(new THREE.IcosahedronGeometry(.66,2),stoneMaterial);
-  focus.add(placeholder);
+  const signalBody=new THREE.Mesh(new THREE.CylinderGeometry(.29,.41,.88,10),
+    new THREE.MeshStandardMaterial({color:'#9ca6b3',metalness:.48,roughness:.55}));
+  const signalRing=new THREE.Mesh(new THREE.TorusGeometry(.52,.04,6,32),
+    new THREE.MeshStandardMaterial({color:'#e2c49b',emissive:'#a06228',emissiveIntensity:.24,metalness:.44,roughness:.46}));
+  signalRing.rotation.x=Math.PI/2;
+  const signal=new THREE.Group();
+  signal.add(signalBody,signalRing);
+  signal.visible=false;
+  focus.add(placeholder,signal);
   focus.visible=false;
   world.add(focus);
-  let surface,surfaceRequest,disposed=false;
-  function prefetchRock() {
-    surfaceRequest ??= models.load('study-rock').then((model)=>{
+  const surfaces=new Map(),requests=new Map();
+  let focused=null, disposed=false;
+  function prefetchRock(key) {
+    if(!key || requests.has(key))return;
+    const request=models.load(key).then((model)=>{
       if(disposed){releaseModel(model);return;}
-      model.traverse((object)=>{
-        if(!object.isMesh)return;
-        object.material.color.set('#bdb2a5');
-        object.material.roughness=.94;
-        object.material.metalness=0;
-        object.material.emissive?.set(0x000000);
-      });
-      surface=model;
+      surfaces.set(key,model);
+      model.visible=false;
       focus.add(model);
-      placeholder.visible=false;
+      focused=null;
       requestFrame();
-    }).catch(()=>{surfaceRequest=undefined;});
+    }).catch(()=>requests.delete(key));
+    requests.set(key,request);
+  }
+
+  function showAppearance(item) {
+    if(focused===item.id)return;
+    focused=item.id;
+    const {surface}=item.look;
+    const model=surfaces.get(surface?.model);
+    for(const current of surfaces.values())current.visible=current===model;
+    signal.visible=!surface;
+    placeholder.visible=Boolean(surface && !model);
+    if(surface) {
+      stoneMaterial.color.set(surface.color);
+      model?.traverse((part)=>{
+        if(!part.isMesh)return;
+        for(const material of [].concat(part.material)) {
+          material.color.set(surface.color);
+          material.roughness=surface.roughness;
+          material.metalness=0;
+        }
+      });
+    }
   }
 
   for(const [subject,id] of subjectOrbits) {
@@ -45,7 +83,7 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
     const entries=records.filter((record)=>record.subject===subject).map((record)=>({
       id:workTarget(record.id),parent,record,date:workDate(record),visible:false,
       position:new THREE.Vector3(),orbit:orbitFor(record,parent.entry.radius,parent.entry.rings),
-      seed:recordHash(`shape:${record.id}`),color:hues[Math.floor(recordHash(record.orbitGroup)*hues.length)],
+      look:appearance(record),color:hues[Math.floor(recordHash(record.orbitGroup)*hues.length)],
       glyph:record.kind==='真题' ? 1 : record.kind==='模拟题' ? 2 : 3,
     }));
     for(const entry of entries)bodies.set(entry.id,entry);
@@ -78,7 +116,7 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
       const plane={...orbit,phase:0,node:0,tilt:0};
       const points=Array.from({length:101},(_,i)=>moonPosition(plane,orbit.periodDays*i/100,new THREE.Vector3(),0));
       const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),
-        new THREE.LineBasicMaterial({color:0x98b1cf,transparent:true,opacity:.09,depthWrite:false}));
+        new THREE.LineBasicMaterial({color:hues[Math.floor(recordHash(record.orbitGroup)*hues.length)],transparent:true,opacity:.09,depthWrite:false}));
       line.userData={orbit,basis:new THREE.Quaternion().setFromAxisAngle(spinAxis,orbit.node)
         .multiply(rotation.setFromAxisAngle(tiltAxis,orbit.tilt))};
       line.visible=false;
@@ -96,6 +134,7 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
 
   function draw(time,active,show,localView,perspective,atlasBlend,highlighted) {
     const selected=bodies.get(active);
+    const hovered=bodies.get(highlighted);
     visibleCount=0;
     focus.visible=Boolean(selected)&&show;
     for(const [id,{entries,parent,dots,lanes,frame,atlasLanes}] of clusters) {
@@ -115,9 +154,11 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
         visibleCount++;
         visibleLanes.add(record.orbitGroup);
         if(item===selected) {
+          showAppearance(item);
+          const {axes,seed,spin}=item.look;
           focus.position.copy(position);
-          focus.scale.set(item.orbit.size*(.94+item.seed*.18),item.orbit.size*(.88+item.seed*.15),item.orbit.size);
-          focus.rotation.set(.27+item.seed*.92,time*.065+item.seed*Math.PI*2,.12+item.seed*.35);
+          focus.scale.set(...axes).multiplyScalar(item.orbit.size);
+          focus.rotation.set(.27+seed*.92,time*spin+seed*Math.PI*2,.12+seed*.35);
           continue;
         }
         tint.copy(comparable ? neutral : item.color);
@@ -138,8 +179,9 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
         dots.geometry.attributes.glyph.needsUpdate=true;
       }
       for(const [name,line] of lanes) {
-        const inAtlas=active==='map'&&atlasBlend>.15&&(series===name || atlasLanes.includes(name)) &&
-          (!parent.entry.rings || highlighted===id || series===name);
+        const prominent=atlasLanes.includes(name);
+        const inspected=(highlighted===id&&prominent) || (hovered?.parent===parent&&hovered.record.orbitGroup===name);
+        const inAtlas=active==='map'&&atlasBlend>.15&&(inspected || series===name || (!parent.entry.rings&&prominent));
         line.visible=(near || inAtlas) && show && visibleLanes.has(name);
         if(!line.visible)continue;
         const {orbit,basis}=line.userData;
@@ -147,7 +189,7 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
         line.scale.setScalar(spread);
         line.quaternion.copy(frame).multiply(rotation.setFromAxisAngle(spinAxis,orbit.nodeRate*time))
           .multiply(basis).multiply(rotation.setFromAxisAngle(spinAxis,orbit.apsisRate*time));
-        line.material.opacity=inAtlas ? (highlighted===id || series===name ? .28 : .105)*atlasBlend
+        line.material.opacity=inAtlas ? (inspected || series===name ? .28 : .105)*atlasBlend
           : series===name ? .31 : series ? .035 : .10;
       }
     }
@@ -169,21 +211,22 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
     locate(id,time) {
       const body=bodies.get(id);
       if(!body)return;
-      prefetchRock();
+      prefetchRock(body.look.surface?.model);
       const frame=clusters.get(body.parent.entry.id).frame.setFromUnitVectors(spinAxis,body.parent.pole);
       move(body,time,frame);
     },
     filter(cutoff,group,ids){date=cutoff;series=group;eligible=ids;},
     scoreGroup(group){comparable=group;},
     count(){return visibleCount;},
-    hasDetail(){return Boolean(surface && focus.visible);},
+    hasDetail(){return focus.visible && [signal,...surfaces.values()].some((object)=>object.visible);},
     dispose(){
       disposed=true;
       for(const {dots,lanes} of clusters.values())for(const item of [dots,...lanes.values()]) {
         world.remove(item);item.geometry.dispose();item.material.dispose();
       }
       world.remove(focus);
-      if(surface)releaseModel(surface);
+      for(const surface of surfaces.values())releaseModel(surface);
+      releaseModel(signal);
       placeholder.geometry.dispose();stoneMaterial.dispose();
     },
   };

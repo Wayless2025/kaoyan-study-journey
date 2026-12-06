@@ -27,6 +27,18 @@ export class Timeline {
     this.start=this.dates[0];
     this.end=this.dates.at(-1);
     this.range.max=this.start ? daysBetween(this.start,this.end) : 0;
+    this.density=document.getElementById('time-density');
+    if(this.start) {
+      const elapsed=daysBetween(this.start,this.end);
+      const span=Math.max(1,Math.ceil((elapsed+1)/40));
+      this.stepDays=span;
+      const totals=new Array(Math.floor(elapsed/span)+1).fill(0);
+      for(const [date,entries] of this.days)totals[Math.floor(daysBetween(this.start,date)/span)]+=entries.length;
+      const peak=Math.max(...totals);
+      this.density.replaceChildren(...totals.map((total)=>{
+        const block=el('i');block.style.setProperty('--density',String(total/peak));return block;
+      }));
+    }
     this.range.disabled=this.input.disabled=this.play.disabled=!this.start;
     this.input.min=this.start;
     this.input.max=this.end;
@@ -71,8 +83,10 @@ export class Timeline {
     this.range.setAttribute('aria-valuetext',this.date);
     this.input.value=this.date;
     const activities=this.days.get(this.date) ?? [];
-    const {total}=recordCounts(this.records,this.date);
-    this.output.textContent=`截至 ${this.date} · 累计 ${total} 条档案记录`;
+    const {total,mapped}=recordCounts(this.records,this.date);
+    this.output.textContent=`${this.date} · 当日 ${activities.length} 项 · 累计 ${mapped} 个航标 / ${total} 条档案`;
+    this.density.querySelector('[data-current]')?.removeAttribute('data-current');
+    this.density.children[Math.floor(daysBetween(this.start,this.date)/this.stepDays)]?.setAttribute('data-current','');
     this.entries.replaceChildren();
     if(!activities.length)this.entries.append(el('p','当天没有归档活动。','metadata'));
     for (const activity of activities) {

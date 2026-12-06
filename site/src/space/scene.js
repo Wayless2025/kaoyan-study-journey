@@ -7,7 +7,7 @@ import { createModelLoader } from './models.js';
 import { createObservedOrbits } from './observed-orbits.js';
 import { createStarField } from './stars.js';
 import { createZodiacalSky } from './zodiacal.js';
-import { atlasDistance, createHorizonCamera, positionAtlas } from './compositions.js';
+import { atlasDistance, createHorizonCamera, createRecordCamera, positionAtlas } from './compositions.js';
 import { astronomicalUnitKm, chartUnitsPerAU, obliquity, orbitCalendarDate, orbitDay, physicalBodies, tdbFromUtc, utcFromTdb } from './ephemeris.js';
 
 export { catalog };
@@ -136,6 +136,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   let atlasBlend=0;
   const atlas=new Map(), atlasOrigin=new THREE.Vector3();
   const horizonCamera=createHorizonCamera();
+  const recordCamera=createRecordCamera();
   let physicalSpacing=false, spacingBlend=0;
   let groundTrack=false;
   let roverSite=null, roverActive=false;
@@ -264,12 +265,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     if (id==='map') return overviewPose();
     if (id==='trail') return pose(-5+hover.x,28,30,-23,9,-25,mobile.matches ? -.09 : -.03,-.035);
     const moon=satellites.bodies.get(id);
-    if (moon) {
-      const target=moon.position;
-      const azimuth=Math.atan2(target.x-moon.parent.position.x,target.z-moon.parent.position.z);
-      return circularCamera(target,azimuth+yaw,pitch*.68,moon.orbit.size*5.6*zoom,
-        mobile.matches ? 0 : inspecting ? .22 : -.14,mobile.matches ? (inspecting ? -.28 : -.14) : .012);
-    }
+    if(moon)return recordCamera(moon,yaw,pitch,zoom,mobile.matches,inspecting);
     const item = planets.bodies.get(id);
     if (!item) return pose(12,21,48,0,0,0);
     const tracking=observed.entries.get(tracked);
@@ -376,7 +372,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       projected.copy(body.position).project(camera);
       const x=(projected.x+1)*width*.5;
       const atlasSubject=mapMode==='study'&&def.subject;
-      const tagWidth=24+def.name.length*14+(atlasSubject?27:0);
+      const tagWidth=24+def.name.length*14+(mapMode==='study'&&button.dataset.works?30:0);
       const screenRadius=def.radius*body.group.scale.x*height/(2*Math.tan(radians(camera.fov*.5))*camera.position.distanceTo(body.position));
       const y=(1-projected.y)*height*.5+(atlasSubject ? screenRadius*(def.rings?1.22:1)+12 : mobile.matches ? 15 : 25);
       const left=clamp(x+(atlasSubject ? -tagWidth*.5 : 5),10,width-tagWidth-12);
@@ -472,8 +468,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     }
     mood.position.copy(camera.position);
     mood.visible = !quality.software || quality.tier > 0;
-    const exposure=active==='map' ? ({exact:.62,study:.83,cinema:1.07}[mapMode])
-      : active==='exam' ? .20 : active==='home' ? .66 : mapMode==='cinema' ? .67 : .44;
+    const exposure=active==='map' ? ({exact:.68,study:1.09,cinema:1.18}[mapMode])
+      : active==='exam' ? .23 : active==='home' ? .88 : mapMode==='cinema' ? .78 : .53;
     skyExposure=motion.matches ? exposure : THREE.MathUtils.lerp(skyExposure,exposure,1-Math.exp(-dt*4));
     if (skyLevel) mood.material.color.setScalar(skyExposure*.65);
     solarObserver.copy(camera.position).divideScalar(chartUnitsPerAU);
@@ -674,7 +670,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       if(!navigator.connection?.saveData)planets.prepareObservedClouds();
       if(!mobile.matches && !quality.software && !navigator.connection?.saveData) loadSky('sky-catalog',2);
       for(const id of ['politics','math','computing','exam']) planets.load(id);
-      if(quality.tier===2 && !navigator.connection?.saveData) planets.load('english',true);
+      if(quality.tier>0 && !navigator.connection?.saveData) planets.load('english',true);
     });
   });
   const observationClock=setInterval(()=>{if(motion.matches && !usesArchiveDate)schedule();},2200);
@@ -724,6 +720,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
 
   return {
     flyTo,
+    highlight(value){hoverProbe=null;highlighted=value;schedule();},
     filter(cutoff, group, ids) {
       usesArchiveDate=Boolean(cutoff);
       if(usesArchiveDate && tracked){tracked=null;resetObservedClock();}
@@ -827,7 +824,10 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     reset(){Object.assign(overview[mapMode],viewPresets[mapMode]);({yaw,pitch,distance}=overview[mapMode]);schedule();},
     pause(value){paused=value;previous=0;if(!value)schedule();},
     inspect(value){inspecting=value;schedule();},
-    setQuality(value){quality.setMode(value);},
+    setQuality(value){
+      quality.setMode(value);
+      if(value==='high' && !navigator.connection?.saveData)planets.load('english',true,true);
+    },
     stats(options={}){
       const report={ ...quality.report(), active, arrived, flying:controller.flying,
         position:camera.position.toArray(), pixelWidth:canvas.width,pixelHeight:canvas.height,
@@ -852,6 +852,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
         report.earthCloudDate=planets.projectionDate('english');
         report.measuredEarthFrame=planets.bodies.get('english').measuredOrientation;
         report.solarDiscDate=planets.projectionDate('exam');
+        report.solarPhotosphereDate=planets.bodies.get('exam').continuumDate;
+        report.earthTextureWidth=planets.bodies.get('english').globe.material.uniforms.day.value.image?.width ?? 0;
         report.solarAtlasReady=planets.bodies.get('exam').globe.material.uniforms.ready.value===1;
         report.observedReplay=observedReplay ? {...observedReplay} : null;
         report.observedSpacing=spacingBlend;

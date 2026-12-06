@@ -56,3 +56,26 @@ export function createHorizonCamera() {
     return pose(position.x,position.y,position.z,aim.x,aim.y,aim.z,0,0,up);
   };
 }
+
+export function createRecordCamera() {
+  const radial=new THREE.Vector3(), across=new THREE.Vector3(), lifted=new THREE.Vector3();
+  const direction=new THREE.Vector3(), position=new THREE.Vector3();
+  return function recordCamera(item,yaw,pitch,zoom,portrait,reading) {
+    const {parent,position:target,orbit}=item;
+    radial.copy(target).sub(parent.position).normalize();
+    across.crossVectors(parent.pole,radial).normalize();
+    lifted.crossVectors(radial,across).normalize();
+    // Keep the parent behind the marker and outside its projected silhouette.
+    const parentAngle=Math.asin(Math.min(.9,parent.entry.radius/target.distanceTo(parent.position)));
+    const angle=parentAngle+(parent.entry.rings?.22:.19);
+    const side=item.look.seed<.5 ? 1 : -1;
+    direction.copy(radial).multiplyScalar(Math.cos(angle));
+    if(portrait || parent.entry.rings)direction.addScaledVector(lifted,Math.sin(angle));
+    else direction.addScaledVector(across,side*Math.sin(angle));
+    direction.applyAxisAngle(parent.pole,yaw-.22);
+    direction.addScaledVector(lifted,THREE.MathUtils.clamp((pitch-.44)*.65,-.66,.66)).normalize();
+    position.copy(target).addScaledVector(direction,orbit.size*(portrait?6.4:6.05)*zoom);
+    return pose(position.x,position.y,position.z,target.x,target.y,target.z,
+      portrait ? 0 : reading ? .22 : -.16,portrait ? (reading ? -.29 : -.11) : .015);
+  };
+}
