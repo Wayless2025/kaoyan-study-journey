@@ -4,7 +4,7 @@
 
 ## 观测与学习记录
 
-- 星图默认进入「学习宇宙」，保留当前时刻的行星星历，同时显示真实作品对应的示意轨道。「电影观测」保留天体观测比例、隐藏学习航标。「真实比例」统一换算天体半径和日心距离，背景星光和位置指示保留屏幕曝光与尺寸调整。
+- 星图默认进入「学习宇宙」。四科分别以水星、地球、火星和土星作为观测地点，标签显示各科可定位作品数量，悬停可看近期成绩。「电影观测」按观测比例还原日心布局。「真实比例」统一换算天体半径和日心距离，背景星光和位置指示保留屏幕曝光与尺寸调整。
 - 地球近轨可观测月球、国际空间站和哈勃空间望远镜，水星近轨可查看贝皮科伦坡号，火星近轨有火卫一、火卫二与火星勘测轨道飞行器，土星近轨展示土卫一、土卫二和土卫六。轨迹取自 JPL、NASA 和 CelesTrak 公开数据，页面以位置和速度插值计算。近轨视图默认压缩天体间距并放大小型航天器。[JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) · [NASA 国际空间站星历](https://nasa-public-data.s3.amazonaws.com/iss-coords/current/ISS_OEM/ISS.OEM_J2K_EPH.txt) · [CelesTrak 哈勃轨道](https://celestrak.org/NORAD/elements/table.php?FORMAT=2le&GROUP=science)
 - 「观测影像」接入 DSCOVR 的地球全盘影像、毅力号原图和 SDO 的太阳极紫外影像。地球和火星影像显示拍摄时间，实时访问异常时使用标有时间的站点缓存。土星入口指向卡西尼号历史观测，水星入口指向 ESA 任务速览。[NASA EPIC](https://epic.gsfc.nasa.gov/) · [NASA 毅力号原图](https://mars.nasa.gov/mars2020/multimedia/raw-images/) · [NASA SDO](https://sdo.gsfc.nasa.gov/data/) · [ESA 贝皮科伦坡号任务速览](https://bepicolombo.esac.esa.int/bscs-qla/home)
 - 学科近轨的「学习标记」默认开启，可随时隐藏。选中月球、航天器或毅力号驻点时，学习航标隐去以留出观测画面。只有进入「时间航行」时，天文场景才随学习日期回放，近期云层和航天器样本在历史回放中停用。
@@ -21,8 +21,8 @@
 
 ODYSSEY 以高端天文观测与数字星图为主，保留学科记录、试卷原图与备考日志的独立入口。以专业天文影像确定材质、照明和构图，以真实数据组织空间与档案。
 
-- 首页以地球晨昏线和远端夜区灯光组织画面，品牌排版位于光照边缘之外。海面反射、近地大气透射和屏幕曝光采用实时渲染近似。[NASA 轨道摄影](https://svs.gsfc.nasa.gov/31347/)
-- 学习宇宙采用可读性较高的俯视构图。电影观测压低视角，在手机上调整观测方位，对主天体使用物理名称并弱化轨道线。三种模式各自记住环绕与缩放位置。电影模式提供地球晨昏线、土星环面、太阳与日冕机位和纯观测开关。纯观测可以继续拖动、缩放，按 Esc 或点击恢复界面退出。[NASA Eyes](https://eyes.nasa.gov/apps/solar-system/) · [JPL 轨道浏览器](https://cneos.jpl.nasa.gov/ov/)
+- 首页从地球地平线上方掠过，镜头滚转、太阳方向和地面自转共同塑造视野。大气沿视线分段积分，在切点附近集中采样。观测云图投影到三个示意高度，按视线叠加遮挡和透射。实际云高未由云图提供。海面反射、近地大气透射和屏幕曝光采用实时渲染近似。[NASA 轨道摄影](https://svs.gsfc.nasa.gov/31347/) · [NASA 低轨日出照片](https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?frame=22&mission=STS052&roll=23)
+- 学习星图按四科布置示意空间坐标、视深和角直径。真题、模拟题和其他作品分别用方点、圆点和菱点标记，行星材质与日照继续采用时间对应的星历。真实天然卫星和航天器在观测模式及学科近轨中显示。三种模式各自记住环绕与缩放位置。电影模式提供地球晨昏线、土星环面、太阳与日冕机位和纯观测开关。纯观测可以继续拖动、缩放，按 Esc 或点击恢复界面退出。[NASA Eyes](https://eyes.nasa.gov/apps/solar-system/) · [JPL 轨道浏览器](https://cneos.jpl.nasa.gov/ov/)
 - 真实比例模式可以查看模型 UTC 时刻、四颗行星的日心距离以及 1、5、10 AU 参考环。进入近景后使用观测比例。数值星历有效区间以外，面板标出平均轨道根数近似。[JPL Horizons 手册](https://ssd.jpl.nasa.gov/horizons/manual.html)
 - 太阳盘面将 SDO／AIA 30.4 nm 极紫外数据映射到可见色。盘外的日冕单独绘制，使用日心方向、太阳自转轴和径向衰减组织亮度，流线和增强曝光属于示意。土星的大气层与扁球本体共轴，环影用有限太阳角直径和像素足迹平滑边缘。[NASA 白光日冕](https://science.gsfc.nasa.gov/attic/eclipse2017.gsfc.nasa.gov/origin-corona%27s-light.html)
 - 月球近景保留地月同框，空间站与哈勃分别按照母星相对方位、航天器尺寸和太阳方向取景。土星用环带建立画面纵深。日志中继站采用 NASA 的 TDRS 模型，属于个人档案的叙事地点。
@@ -47,8 +47,9 @@ npm run serve
 
 | 文件 | 负责内容 |
 | --- | --- |
-| `src/space/worlds.js` | 行星表面、IAU 自转、云层投影、单次大气散射、扁球土星与环面遮挡 |
+| `src/space/worlds.js` | 行星表面、IAU 自转、多层云图投影、大气积分、扁球土星与环面遮挡 |
 | `src/space/scene.js` | 一个 Three.js 场景和渲染循环，J2000 星空、可切换比例的观测星图、真实日期的打卡航迹 |
+| `src/space/compositions.js` | 近地地平线的摄影机位和四科学习星图的空间构图 |
 | `src/space/ephemeris.js` | 运动插值、开普勒方程、天体朝向、卫星周期和食相计算 |
 | `src/space/ephemeris-vectors.json` | 四颗行星日心黄道坐标与速度，单位 AU 与 AU/日 |
 | `src/space/study-markers.js`、`models.js` | 按合集组织光点和轨道，点选时加载岩质网格，共用按需模型解码 |

@@ -7,6 +7,7 @@ import { createModelLoader } from './models.js';
 import { createObservedOrbits } from './observed-orbits.js';
 import { createStarField } from './stars.js';
 import { createZodiacalSky } from './zodiacal.js';
+import { atlasDistance, createHorizonCamera, positionAtlas } from './compositions.js';
 import { astronomicalUnitKm, chartUnitsPerAU, obliquity, orbitCalendarDate, orbitDay, physicalBodies, tdbFromUtc, utcFromTdb } from './ephemeris.js';
 
 export { catalog };
@@ -15,7 +16,7 @@ const { clamp } = THREE.MathUtils;
 const radians = THREE.MathUtils.degToRad;
 const orbitPitchLimit = radians(79);
 const viewPresets={
-  study:{yaw:-.23,pitch:.66,distance:1},
+  study:{yaw:0,pitch:0,distance:1},
   cinema:{yaw:-.57,pitch:.29,distance:1.06},
   exact:{yaw:-.31,pitch:.91,distance:1},
 };
@@ -132,6 +133,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const epochDay=orbitDay(epoch);
   let day=tdbDayNow(), dateOffset=0;
   let scaleBlend=0, perspective=1, perspectiveFocus='english', mapMode='study', showRings=true;
+  let atlasBlend=0;
+  const atlas=new Map(), atlasOrigin=new THREE.Vector3();
+  const horizonCamera=createHorizonCamera();
   let physicalSpacing=false, spacingBlend=0;
   let groundTrack=false;
   let roverSite=null, roverActive=false;
@@ -212,7 +216,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     camera.getWorldDirection(viewDirection);
     const inFrame=THREE.MathUtils.smoothstep(-eyeFromWorld.dot(viewDirection),Math.cos(halfField+angular+.11),Math.cos(halfField*.50));
     if(!inFrame)return .92;
-    sunlightVector.copy(body.position).negate().normalize();
+    sunlightVector.copy(body.lightOrigin).sub(body.position).normalize();
     const cosine=clamp(eyeFromWorld.dot(sunlightVector),-1,1);
     const angle=Math.acos(cosine);
     const phase=(Math.sin(angle)+(Math.PI-angle)*cosine)/Math.PI;
@@ -230,6 +234,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   }
 
   function overviewPose() {
+    if(mapMode==='study')return circularCamera(atlasOrigin,yaw,pitch,atlasDistance*distance);
     box.makeEmpty();
     for (const {position,entry} of planets.bodies.values()) if(!entry.marker) box.expandByPoint(position);
     box.getCenter(center);
@@ -254,9 +259,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   function desired(id) {
     if (id==='home') {
       const earth=planets.bodies.get('english').position;
-      const litSide=Math.atan2(-earth.x,-earth.z);
-      return circularCamera(earth,litSide+1.40+hover.x*.045,.26-hover.y*.029,mobile.matches?9.05:9.30,
-        mobile.matches ? -.16 : -.195,mobile.matches ? -.22 : -.104);
+      return horizonCamera(earth,mobile.matches,hover);
     }
     if (id==='map') return overviewPose();
     if (id==='trail') return pose(-5+hover.x,28,30,-23,9,-25,mobile.matches ? -.09 : -.03,-.035);
@@ -311,8 +314,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   }
 
   function avoid(position) {
-    for (const {entry,position:center} of planets.bodies.values()) {
-      const buffer=entry.radius*1.16+.13;
+    for (const {entry,group,position:center} of planets.bodies.values()) {
+      const buffer=entry.radius*group.scale.x*1.16+.13;
       const offset=clearanceOffset.copy(position).sub(center);
       const distance=offset.length();
       if (distance>0 && distance<buffer) position.addScaledVector(offset,buffer/distance-1);
@@ -328,14 +331,15 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
         const along=step/30;
         clearanceProbe.copy(start).lerp(finish,along);
         clearanceProbe.y+=height*16*along*along*(1-along)*(1-along);
-        for(const {entry,position,rings} of planets.bodies.values()) {
+        for(const {entry,group,position,rings} of planets.bodies.values()) {
+          const radius=entry.radius*group.scale.x;
           clearanceOffset.copy(clearanceProbe).sub(position);
-          if(clearanceOffset.length()<entry.radius*1.22) { clear=false;break; }
+          if(clearanceOffset.length()<radius*1.22) { clear=false;break; }
           if(rings) {
             orbitNormal.set(0,1,0).applyEuler(rings.orbit.rotation);
             const above=clearanceOffset.dot(orbitNormal);
             const radial=clearanceOffset.addScaledVector(orbitNormal,-above).length();
-            if(Math.abs(above)<entry.radius*.12 && radial>entry.radius*1.21 && radial<entry.radius*2.43) {
+            if(Math.abs(above)<radius*.12 && radial>radius*1.21 && radial<radius*2.43) {
               clear=false;break;
             }
           }
@@ -354,6 +358,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     renderer.setPixelRatio(quality.ratio());
     renderer.setSize(width,height,false);
     camera.aspect=width/height;
+    positionAtlas(atlas,planets.bodies,camera.aspect,camera.fov);
     offsetX=offsetY=Infinity;
     planets.quality(quality.tier===0);
     schedule();
@@ -367,11 +372,14 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
         if (!button.hidden) button.hidden=true;
         continue;
       }
-      projected.copy(planets.bodies.get(def.id).position).project(camera);
+      const body=planets.bodies.get(def.id);
+      projected.copy(body.position).project(camera);
       const x=(projected.x+1)*width*.5;
-      const y=(1-projected.y)*height*.5 + (mobile.matches ? 15 : 25);
-      const tagWidth=24+def.name.length*14;
-      const left=clamp(x+5,10,width-tagWidth-12);
+      const atlasSubject=mapMode==='study'&&def.subject;
+      const tagWidth=24+def.name.length*14+(atlasSubject?27:0);
+      const screenRadius=def.radius*body.group.scale.x*height/(2*Math.tan(radians(camera.fov*.5))*camera.position.distanceTo(body.position));
+      const y=(1-projected.y)*height*.5+(atlasSubject ? screenRadius*(def.rings?1.22:1)+12 : mobile.matches ? 15 : 25);
+      const left=clamp(x+(atlasSubject ? -tagWidth*.5 : 5),10,width-tagWidth-12);
       const inside=x>=10 && x<=width-10 && y>=62 && y<=height-(mobile.matches?149:106) && projected.z<1;
       let row;
       if(inside)row=[y,y+23,y-26].find((top)=>top>=62 && top<=height-(mobile.matches?145:101) &&
@@ -418,21 +426,25 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     const targetScale=mapMode==='exact'&&active==='map' ? 1 : 0;
     scaleBlend=motion.matches ? targetScale : THREE.MathUtils.lerp(scaleBlend,targetScale,1-Math.exp(-dt*7));
     if(Math.abs(scaleBlend-targetScale)<.002) scaleBlend=targetScale;
+    const targetAtlas=active==='map'&&mapMode==='study' ? 1 : 0;
+    atlasBlend=motion.matches ? targetAtlas : THREE.MathUtils.lerp(atlasBlend,targetAtlas,1-Math.exp(-dt*5.2));
+    if(Math.abs(atlasBlend-targetAtlas)<.002)atlasBlend=targetAtlas;
     const currentParent=satellites.bodies.get(active)?.parent.entry.id ?? active;
     const nearby=active==='home' ? 'english' : currentParent;
     const targetPerspective=!controller.flying && (guides.has(nearby)||nearby==='exam') ? 1 : 0;
     if(targetPerspective) perspectiveFocus=nearby;
     perspective=motion.matches ? targetPerspective : THREE.MathUtils.lerp(perspective,targetPerspective,1-Math.exp(-dt*5));
     if(Math.abs(perspective-targetPerspective)<.002) perspective=targetPerspective;
-    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveVisible && !observedReplay && orbitalDays===0);
+    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveVisible && !observedReplay && orbitalDays===0,atlas,atlasBlend);
     const inSpace=active!=='home' || controller.flying;
     const studyVisible=(studyMarkers || usesArchiveDate || satellites.bodies.has(active)) && inSpace && scaleBlend<.26 && !tracked && !roverActive;
-    satellites.draw(day-epochDay,active,studyVisible,perspectiveFocus,perspective);
+    satellites.draw(day-epochDay,active,studyVisible,perspectiveFocus,perspective,atlasBlend,highlighted);
     const stamp=observedReplay?.stamp ?? utcFromTdb(day);
     const targetSpacing=physicalSpacing && guides.has(active) && !archiveVisible ? 1 : 0;
     spacingBlend=motion.matches ? targetSpacing : THREE.MathUtils.lerp(spacingBlend,targetSpacing,1-Math.exp(-dt*4));
     if(Math.abs(spacingBlend-targetSpacing)<.002)spacingBlend=targetSpacing;
-    observed.update(stamp,day,nearby,inSpace&&!archiveVisible,scaleBlend>.95,tracked,spacingBlend,groundTrack);
+    const displayObservations=!archiveVisible&&atlasBlend<.15;
+    observed.update(stamp,day,nearby,inSpace&&displayObservations,scaleBlend>.95,tracked,spacingBlend,groundTrack);
     roverSiteMarker.visible=active==='politics' && roverActive && !archiveVisible;
     if(roverSiteMarker.visible) {
       const mars=planets.bodies.get('politics');
@@ -446,7 +458,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       replayLastReport=timestamp;
       reportObservedClock();
     }
-    observed.illuminate(stamp,nearby,!archiveVisible);
+    observed.illuminate(stamp,nearby,displayObservations);
     sunlight.intensity=2.4*(planets.bodies.get(nearby)?.globe.material.uniforms?.sunlightGain?.value ?? 1);
     controller.update(dt,desired(active),!motion.matches,avoid);
     const far=Math.max(700,Math.ceil((camera.position.length()+220)/128)*128);
@@ -479,7 +491,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     dust.update(solarObserver,camera.position,didRender && quality.tier>0 && !quality.software);
     path.visible=active==='trail';
     for (const [id,guide] of guides) {
-      guide.visible=active==='map'&&!controller.flying&&(mapMode!=='cinema'||highlighted===id);
+      guide.visible=active==='map'&&!controller.flying&&mapMode!=='study'&&(mapMode!=='cinema'||highlighted===id);
       guide.material.opacity=highlighted===id ? .32 : mapMode==='exact' ? .17 : .095;
       const semiMajor=planets.bodies.get(id).ephemeris.semiMajorAU;
       guide.scale.setScalar(THREE.MathUtils.lerp(1,semiMajor*chartUnitsPerAU/physicalBodies[id].displayAxis,scaleBlend));
@@ -820,7 +832,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       const report={ ...quality.report(), active, arrived, flying:controller.flying,
         position:camera.position.toArray(), pixelWidth:canvas.width,pixelHeight:canvas.height,
         gpu, satellites:satellites.bodies.size, visibleSatellites:satellites.count(),
-        drawCalls:renderer.info.render.calls, renderResources:{...renderer.info.memory}, scaleBlend, mapMode,
+        drawCalls:renderer.info.render.calls, renderResources:{...renderer.info.memory}, scaleBlend, atlasBlend, mapMode,
         distanceRings:distanceRings.visible };
       if(options.subject) {
         const point=new THREE.Vector3();

@@ -13,7 +13,7 @@
   <!-- space-module -->
   <script type="module" src="./app.js"></script>
 </head>
-<body data-scene="home">
+<body data-scene="home" data-map-mode="study">
   <a class="skip" href="#records-entry">跳到学习记录</a>
   <main id="expedition">
     <div class="space" aria-label="星际航行视图">
@@ -34,7 +34,7 @@
     <section class="hero" id="hero" aria-labelledby="title">
       <p class="eyebrow">11408 <span aria-hidden="true">/</span> 2027 考研</p>
       <h1 id="title">ODYSSEY</h1>
-      <p class="lede">一段考研历程，沿轨道展开。</p>
+      <p class="lede">一个人的考研星图</p>
       <div class="hero-actions">
         <button class="launch" type="button" data-flight="map">启航 <span aria-hidden="true">↗</span></button>
         <button class="text-action" type="button" data-records="practice">直接查看学习记录</button>
@@ -42,9 +42,10 @@
     </section>
 
     <section class="chart-copy" id="chart-copy" aria-labelledby="chart-title" hidden>
-      <h2 id="chart-title" class="eyebrow">11408 星图</h2>
+      <h2 id="chart-title" class="eyebrow">学习星图</h2>
       <p id="chart-count" aria-live="polite"></p>
       <p id="map-scale" class="map-scale">JPL 行星星历 · 观测比例</p>
+      <p class="map-key"><span>▪ 真题</span><span>• 模拟题</span><span>◆ 其他记录</span></p>
     </section>
     <section id="cinema-dock" class="cinema-dock" aria-label="电影观测机位" hidden>
       <p class="eyebrow">观测机位 <span>· 观测比例</span></p>

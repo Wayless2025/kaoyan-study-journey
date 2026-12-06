@@ -79,7 +79,13 @@ function showHover(id,point) {
   const x=Math.max(8,Math.min(point.x+15,innerWidth-264));
   const y=Math.max(62,Math.min(point.y+13,innerHeight-105));
   tip.style.transform=`translate3d(${x}px,${y}px,0)`;
-  tip.replaceChildren(el('strong',name),el('div',describe(id)));
+  const subject=places.get(id)?.subject;
+  const observatory=state==='map' && mapMode==='study' && subject;
+  tip.replaceChildren(el('strong',observatory ? `${name} · ${physicalNames[id]}` : name),el('div',describe(id)));
+  if(observatory) {
+    const recent=subjectRecords(subject).find((item)=>item.score!=null);
+    if(recent)tip.append(el('div',`近期 ${workTitle(recent)} · ${score(recent)}`,'tip-recent'));
+  }
 }
 
 function address(id) {
@@ -121,6 +127,10 @@ function filterSpace() {
     : '当前筛选下没有两条以上同类同满分的练习。';
   const {total,mapped}=recordCounts(store.practices,cutoff);
   const visibleCount=filteredMap ? recordCounts(mapRecords,cutoff).mapped : mapped;
+  if(map&&mapMode==='study')for(const [id,label] of labels) {
+    const subject=places.get(id).subject;
+    if(subject)label.dataset.works=recordCounts(mapRecords.filter((record)=>record.subject===subject),cutoff).mapped;
+  }
   $('chart-count').textContent=mapMode==='study' ? (filteredMap ? `筛选后 ${visibleCount} 条 · 共 ${mapped} 条可定位`
     : `${mapped} 条可定位 · ${total} 条档案记录`) : '太阳系';
   const mapFilters=$('map-filters');
@@ -149,8 +159,9 @@ function filterSpace() {
 function updateMapCaption() {
   const date=orbitalDate || cutoff || beijingDay();
   const caption=mapMode==='exact' ? 'JPL 星历 · 同一尺度 · 光点辅助定位'
-    : mapMode==='study' ? 'JPL 星历 · 观测比例 · 学习轨道为示意' : 'JPL 星历 · 观测比例';
-  $('map-scale').textContent=`${date} · ${caption}`;
+    : mapMode==='study' ? '学习布局为示意' : 'JPL 星历 · 观测比例';
+  $('chart-title').textContent=mapMode==='study' ? '学习星图' : '11408 星图';
+  $('map-scale').textContent=mapMode==='study' && !cutoff ? caption : `${date} · ${caption}`;
   $('orbit-clock').hidden=state!=='map' || mapMode!=='exact' || timeline?.open || !graphics;
   if(!$('orbit-clock').hidden)updateEphemeris();
 }
@@ -350,7 +361,7 @@ function applyState(id) {
   $('live-view').onclick=()=>liveObservations.show(id,graphics?.projectionDate(id));
   $('observed-orbits').open=false;
   renderObserved();
-  status.textContent=id==='home' ? '起航点' : id==='map'
+  status.textContent=id==='home' ? '地球 · 近地晨昏线' : id==='map'
     ? '拖动环绕 · 缩放 · 点选天体' : record ? (learningRecord(record) ? '学习航标' : '考试记录') : `已到达 ${place.name}`;
   const context=$('brief-context');
   $('brief-recent').hidden=true;
@@ -458,9 +469,18 @@ function followLocation() {
 for(const [id,place] of places){
   const label=el('button',place.name,'world-label');
   label.type='button'; label.hidden=true;
+  if(place.subject)label.dataset.subject=place.subject;
   label.onclick=()=>fly(id);
-  label.onpointerenter=(event)=>showHover(id,{x:event.clientX,y:event.clientY});
+  label.onpointerenter=(event)=>{
+    if(event.pointerType!=='touch')showHover(id,{x:event.clientX,y:event.clientY});
+  };
   label.onpointerleave=()=>showHover(null);
+  label.onfocus=()=>{
+    if(!label.matches(':focus-visible'))return;
+    const anchor=label.getBoundingClientRect();
+    showHover(id,{x:anchor.right,y:anchor.bottom});
+  };
+  label.onblur=()=>showHover(null);
   $('world-labels').append(label);
   labels.set(id,label);
 }

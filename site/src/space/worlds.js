@@ -321,23 +321,52 @@ const cloudFragment = `
   uniform sampler2D cloud;
   uniform vec3 sun;
   uniform vec3 body;
-  uniform float sunlightGain;
-  varying vec2 tex;
+  uniform mat3 cloudFrame;
+  uniform float radius, sunlightGain;
   varying vec3 point;
-  varying vec3 vNormal;
   ${transitShader}
+
+  vec2 uvAt(vec3 radial) {
+    vec3 local=normalize(cloudFrame*radial);
+    return vec2(fract(atan(local.z,-local.x)/6.2831853),.5+asin(clamp(local.y,-1.,1.))/3.14159265);
+  }
+
   void main() {
-    float mask = texture2D(cloud, tex).r;
-    vec3 n = normalize(vNormal);
+    vec3 eye=(cameraPosition-body)/radius;
+    vec3 ray=normalize(point-cameraPosition);
     vec3 toSun=normalize(sun-body);
-    float solar = dot(n,toSun);
-    float forward = pow(max(0.,dot(normalize(point-cameraPosition),toSun)),5.);
-    float light = .004+sunlightGain*openSun(point,toSun)*(.93*daylightOfDisc(solar)+.099*forward*smoothstep(-.09,.14,solar));
-    float limb=max(.0,dot(n,normalize(cameraPosition-point)));
-    float optical=2.85*pow(mask,1.56)*(1.+.62*pow(1.-limb,2.));
-    float alpha = (1.-exp(-optical)) * .91;
-    vec3 shading = mix(vec3(.99,.70,.52),vec3(.99,1.,1.02),smoothstep(-.05,.23,solar)) * light;
-    gl_FragColor = vec4(shading,alpha);
+    float beam=dot(eye,ray);
+    float miss=dot(eye,eye)-beam*beam;
+    float forward=pow(max(0.,dot(ray,toSun)),6.);
+    vec3 scatter=vec3(0.);
+    float transparency=1.;
+    // Infrared coverage is projected through three model cloud heights.
+    // The cloud mask does not provide measured heights for these layers.
+    for(int i=0;i<3;i++) {
+      float height=i==0 ? .00235 : i==1 ? .00130 : .00047;
+      float shell=1.+height;
+      float intersection=shell*shell-miss;
+      if(intersection<0.)continue;
+      vec3 location=eye+ray*(-beam-sqrt(intersection));
+      vec3 n=location/shell;
+      float incidence=dot(n,toSun);
+      float edge=clamp(-dot(n,ray),.11,1.);
+      float mask=texture2D(cloud,uvAt(n)).r;
+      float threshold=i==0?.31:i==1?.13:.04;
+      float depth=(i==0?.58:i==1?.88:.92)*smoothstep(threshold,.93,mask);
+      float alpha=1.-exp(-depth*inversesqrt(edge));
+      float elevation=incidence+sqrt(2.*height);
+      float lit=smoothstep(-.009,.008,elevation);
+      float direct=.71*daylightOfDisc(incidence)+(.035+.043*forward)*smoothstep(-.035,.12,incidence);
+      float occlusion=1.-.52*(1.-transparency);
+      float light=.003+sunlightGain*openSun(body+location*radius,toSun)*direct*lit*occlusion;
+      vec3 color=mix(vec3(1.,.66,.39),vec3(.98,1.,1.03),smoothstep(-.036,.29,incidence));
+      scatter+=transparency*alpha*color*light;
+      transparency*=1.-alpha;
+    }
+    float alpha=1.-transparency;
+    if(alpha<.001)discard;
+    gl_FragColor=vec4(scatter/alpha,alpha*.97);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -426,13 +455,19 @@ const atmosphereFragment = `
       vec2 scaleHeights = vec2(.001254,.000188);
       vec3 scatter = vec3(0.);
       vec2 optical = vec2(0.);
+      float closest=clamp(-dot(eye,ray),start,finish);
       for(int i=0;i<8;i++){
-        vec3 p = eye + ray * (start + (float(i)+.5)*path/8.);
+        float part=mod(float(i),4.)*.25;
+        float next=part+.25;
+        float from=i<4 ? mix(closest,start,(1.-part)*(1.-part)) : mix(closest,finish,part*part);
+        float to=i<4 ? mix(closest,start,(1.-next)*(1.-next)) : mix(closest,finish,next*next);
+        vec3 p = eye + ray * (.5*(from+to));
         float altitude = max(0.,length(p)/radius-1.);
-        vec2 local = exp(-altitude/scaleHeights)*path/8./radius;
+        vec2 local = exp(-altitude/scaleHeights)*(to-from)/radius;
         optical += local;
-        vec2 horizon = impact(p,direction,radius);
-        if(horizon.x>0. && horizon.y>=horizon.x) continue;
+        float solarHeight=dot(normalize(p),direction)+sqrt(2.*altitude);
+        float exposed=smoothstep(-.00465,.00465,solarHeight);
+        if(exposed<.0001)continue;
         vec2 sunlight = impact(p,direction,shell);
         vec2 solar = vec2(0.);
         for(int j=0;j<4;j++) {
@@ -444,7 +479,7 @@ const atmosphereFragment = `
           solar += exp(-h/scaleHeights)*(end-begin)/radius;
         }
         vec2 thickness = optical-local*.5+solar;
-        scatter += exp(-betaR*thickness.x-betaM*thickness.y/.9)
+        scatter += exposed*exp(-betaR*thickness.x-betaM*thickness.y/.9)
           *(betaR*local.x*rayleigh+betaM*local.y*mie);
       }
       gl_FragColor = vec4(1.-exp(-scatter*3.5*sunlightGain),.95);
@@ -610,18 +645,19 @@ function starMaterial() {
   });
 }
 
-function solarCorona(radius,pole) {
+function solarCorona(radius,pole,body) {
   const size={value:radius};
   const material=new THREE.ShaderMaterial({
     vertexShader:vertex,side:THREE.BackSide,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false,
-    uniforms:{radius:size,pole:{value:pole},exposure:{value:1}},
+    uniforms:{radius:size,pole:{value:pole},body:{value:body},exposure:{value:1}},
     fragmentShader:`
       varying vec3 point;
-      uniform vec3 pole;
+      uniform vec3 pole,body;
       uniform float radius,exposure;
       void main() {
         vec3 ray=normalize(point-cameraPosition);
-        vec3 closest=cameraPosition-ray*dot(ray,cameraPosition);
+        vec3 observer=cameraPosition-body;
+        vec3 closest=observer-ray*dot(ray,observer);
         float r=length(closest)/radius;
         if(r>.999 && r<2.85) {
           vec3 direction=normalize(closest);
@@ -713,6 +749,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     const position = group.position;
     const { radius, sun, marker, map } = entry;
     const pole = new THREE.Vector3(0,1,0);
+    const lightOrigin=new THREE.Vector3();
     const sunlightGain={value:1};
     const sphereGeometry = entry.rings ? oblate : entry.id === 'english' || sun ? front : marker ? small : geometry;
     let globeMaterial, clouds, atmosphere, rings, station, corona;
@@ -720,7 +757,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     if (sun || marker) {
       if(sun) {
         globeMaterial=starMaterial();
-        corona=solarCorona(radius,pole);
+        corona=solarCorona(radius,pole,position);
         group.add(corona);
       } else {
         globeMaterial=new THREE.MeshBasicMaterial({visible:false});
@@ -735,7 +772,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         vertexShader: vertex, fragmentShader: planetFragment,
         uniforms:{
           day:{ value:black }, normalMap:{ value:flatNormal }, water:{ value:black }, night:{ value:black },
-          cloud:{ value:black }, rings:{ value:clear }, sun:{ value:sunPosition }, body:{ value:position },
+          cloud:{ value:black }, rings:{ value:clear }, sun:{ value:lightOrigin }, body:{ value:position },
           ringAxis:{ value:pole }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 }, measuredTerrain:{value:0},
           airless:{value:map==='mercury' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0},
           sunlightGain,
@@ -749,7 +786,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         atmosphere = new THREE.Mesh(sphereGeometry,new THREE.ShaderMaterial({
           vertexShader:vertex, fragmentShader:atmosphereFragment,
           transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
-          uniforms:{ sun:{ value:sunPosition }, body:{ value:position }, radius:{ value:radius },
+          uniforms:{ sun:{ value:lightOrigin }, body:{ value:position }, radius:{ value:radius },
             shell:{ value:shell }, color:{ value:new THREE.Color(entry.atmosphere) }, economy:{ value:0 },
             axis:{value:pole},flattening:{value:entry.rings ? 1/.902-1 : 0},
             terrestrial:{value:map==='earth' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0}, sunlightGain },
@@ -759,12 +796,13 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         group.add(atmosphere);
       }
       if (map === 'earth') {
-        const {satelliteShadow,casterCount,solarDisc}=globeMaterial.uniforms;
+        const {satelliteShadow,casterCount,solarDisc,cloudFrame}=globeMaterial.uniforms;
         clouds = new THREE.Mesh(sphereGeometry,new THREE.ShaderMaterial({
           vertexShader:vertex, fragmentShader:cloudFragment, transparent:true, depthWrite:false,
-          uniforms:{ sun:{ value:sunPosition }, body:{ value:position }, cloud:{ value:black },satelliteShadow,casterCount,solarDisc,sunlightGain },
+          uniforms:{ sun:{ value:lightOrigin }, body:{ value:position }, cloud:{ value:black },
+            radius:globeMaterial.uniforms.radius,cloudFrame,satelliteShadow,casterCount,solarDisc,sunlightGain },
         }));
-        clouds.scale.setScalar(radius * 1.0026);
+        clouds.scale.setScalar(radius * 1.00265);
         clouds.renderOrder = 2;
         group.add(clouds);
       }
@@ -773,6 +811,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         rings.orbit.rotation.set(0,0,physicalBodies[entry.id].tilt);
         pole.applyEuler(rings.orbit.rotation);
         rings.ring.material.uniforms.body.value = position;
+        rings.ring.material.uniforms.sun.value = lightOrigin;
         rings.ring.material.uniforms.solarDisc = globeMaterial.uniforms.solarDisc;
         group.add(rings.orbit);
       }
@@ -783,7 +822,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     if (clouds) clouds.rotation.copy(globe.rotation);
     group.add(globe);
     scene.add(group);
-    bodies.set(entry.id,{ entry, position, group, globe, clouds, atmosphere, rings, pole, station, corona });
+    bodies.set(entry.id,{ entry, position, group, globe, clouds, atmosphere, rings, pole, lightOrigin, station, corona });
   }
 
   async function load(id, high = false) {
@@ -922,7 +961,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     projectionDate(id){return id==='english' ? bodies.get(id).cloudDate : id==='exam' ? bodies.get(id).solarDate : null;},
     pickables: [...bodies.values()].map(({ globe }) => globe),
     load,
-    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useRecentObservations=true) {
+    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useRecentObservations=true, atlas=null, blend=0) {
       const earth=bodies.get('english');
       const now=Date.now();
       const snapshot=useRecentObservations && cloudSnapshot?.expires>now ? cloudSnapshot : null;
@@ -956,12 +995,20 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
           align(body,days,body.cloudDate ? 0 : elapsedDays*.46,earthFrame);
           if(body.rings && body.atmosphere)body.atmosphere.quaternion.copy(globe.quaternion);
         }
+        const placement=blend>0 ? atlas?.get(entry.id) : null;
+        if(!physical)position.set(...entry.position);
+        if(placement)position.lerp(placement.position,blend);
+        if(physical) {
+          const {x,y,z}=body.ephemeris;
+          body.lightOrigin.set(-x,-y,-z).setLength(24).add(position);
+        }
       }
       const observer=bodies.get(localView);
       const origin=observer?.ephemeris ?? solarCenter;
       for (const body of bodies.values()) {
         const {entry,globe,position,group,atmosphere,rings,corona}=body;
         const physical=physicalBodies[entry.id];
+        const presentation=blend>0 ? atlas?.get(entry.id) : null;
         if(physical || entry.sun) {
           const bodyRadiusKm=physical?.radiusKm ?? 695700;
           const ratio=bodyRadiusKm*chartUnitsPerAU/(astronomicalUnitKm*entry.radius);
@@ -972,6 +1019,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
             const apparent=position.distanceTo(observer.position)*bodyRadiusKm/(distanceKm*entry.radius);
             scale=THREE.MathUtils.lerp(scale,apparent,perspective);
           }
+          if(presentation)scale=THREE.MathUtils.lerp(scale,presentation.scale,blend);
           group.scale.setScalar(scale);
           if(corona)corona.material.uniforms.radius.value=entry.radius*scale;
           if(physical) globe.material.uniforms.radius.value=entry.radius*scale;
@@ -981,7 +1029,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
             uniforms.shell.value=atmosphere.scale.x*scale;
           }
           if(rings) rings.ring.material.uniforms.radius.value=entry.radius*scale;
-        }
+        } else group.scale.setScalar(presentation ? THREE.MathUtils.lerp(1,presentation.scale,blend) : 1);
       }
     },
     quality(low) {

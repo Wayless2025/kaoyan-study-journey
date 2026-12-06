@@ -46,23 +46,33 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
       id:workTarget(record.id),parent,record,date:workDate(record),visible:false,
       position:new THREE.Vector3(),orbit:orbitFor(record,parent.entry.radius,parent.entry.rings),
       seed:recordHash(`shape:${record.id}`),color:hues[Math.floor(recordHash(record.orbitGroup)*hues.length)],
+      glyph:record.kind==='真题' ? 1 : record.kind==='模拟题' ? 2 : 3,
     }));
     for(const entry of entries)bodies.set(entry.id,entry);
     const geometry=new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(entries.length*3),3));
     geometry.setAttribute('color',new THREE.BufferAttribute(new Float32Array(entries.length*3),3));
+    geometry.setAttribute('glyph',new THREE.BufferAttribute(new Float32Array(entries.length),1));
     const dots=new THREE.Points(geometry,new THREE.PointsMaterial({
       size:3,sizeAttenuation:false,vertexColors:true,transparent:true,opacity:.86,depthWrite:false,
     }));
     dots.material.onBeforeCompile=(shader)=>{
+      shader.vertexShader=`attribute float glyph;\n varying float mark;\n${shader.vertexShader}`.replace('gl_PointSize = size;',
+        'mark = glyph;\n gl_PointSize = size * (glyph > 2.5 ? 1.5 : glyph > .5 ? 1.20 : 1.);');
+      shader.fragmentShader=`varying float mark;\n${shader.fragmentShader}`;
       shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',
-        '#include <alphatest_fragment>\n diffuseColor.a *= 1.-smoothstep(.14,.25,dot(gl_PointCoord-.5,gl_PointCoord-.5));');
+        `#include <alphatest_fragment>
+        vec2 edge = abs(gl_PointCoord-.5);
+        float shape = mark > 2.5 ? (edge.x+edge.y)*1.12 : mark > .5 && mark < 1.5 ? max(edge.x,edge.y)*1.17 : length(edge);
+        diffuseColor.a *= 1.-smoothstep(.30,.52,shape);`);
     };
     dots.visible=false;
     dots.frustumCulled=false;
     world.add(dots);
     const lanes=new Map();
+    const members=new Map();
     for(const {record} of entries) {
+      members.set(record.orbitGroup,(members.get(record.orbitGroup) ?? 0)+1);
       if(lanes.has(record.orbitGroup))continue;
       const orbit=orbitFor(record,parent.entry.radius,parent.entry.rings,true);
       const plane={...orbit,phase:0,node:0,tilt:0};
@@ -75,31 +85,35 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
       lanes.set(record.orbitGroup,line);
       world.add(line);
     }
-    clusters.set(id,{entries,parent,dots,lanes,frame});
+    const atlasLanes=[...members.keys()].sort((a,b)=>members.get(b)-members.get(a)).slice(0,2);
+    clusters.set(id,{entries,parent,dots,lanes,frame,atlasLanes});
   }
 
   let date='',series='',visibleCount=0,eligible=null,comparable=null;
-  function move(body,time,frame) {
-    moonPosition(body.orbit,time,body.position).applyQuaternion(frame).add(body.parent.position);
+  function move(body,time,frame,spread=1) {
+    moonPosition(body.orbit,time,body.position).applyQuaternion(frame).multiplyScalar(spread).add(body.parent.position);
   }
 
-  function draw(time,active,show,localView,perspective) {
+  function draw(time,active,show,localView,perspective,atlasBlend,highlighted) {
     const selected=bodies.get(active);
     visibleCount=0;
     focus.visible=Boolean(selected)&&show;
-    for(const [id,{entries,parent,dots,lanes,frame}] of clusters) {
+    for(const [id,{entries,parent,dots,lanes,frame,atlasLanes}] of clusters) {
       const near=id===active || selected?.parent===parent;
       const opacity=localView&&localView!==id ? 1-perspective : 1;
       const visible=show&&opacity>.001;
       frame.setFromUnitVectors(spinAxis,parent.pole);
+      const spread=THREE.MathUtils.lerp(1,parent.group.scale.x*(parent.entry.rings?.65:.59),atlasBlend);
+      const visibleLanes=new Set();
       let count=0;
       for(const item of entries) {
         const {record,position}=item;
         item.visible=visible && (!date || (item.date && item.date<=date)) && (item===selected || (!near && active!=='map') ||
           ((!series || record.orbitGroup===series) && (!eligible || eligible.has(record.id))));
-        if(item.visible || item===selected)move(item,time,frame);
+        if(item.visible || item===selected)move(item,time,frame,spread);
         if(!item.visible)continue;
         visibleCount++;
+        visibleLanes.add(record.orbitGroup);
         if(item===selected) {
           focus.position.copy(position);
           focus.scale.set(item.orbit.size*(.94+item.seed*.18),item.orbit.size*(.88+item.seed*.15),item.orbit.size);
@@ -111,25 +125,30 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
           tint.copy(lowerScore).lerp(upperScore,THREE.MathUtils.clamp(record.score/record.max,0,1));
         }
         dots.geometry.attributes.position.setXYZ(count,position.x,position.y,position.z);
-        dots.geometry.attributes.color.setXYZ(count++,tint.r,tint.g,tint.b);
+        dots.geometry.attributes.color.setXYZ(count,tint.r,tint.g,tint.b);
+        dots.geometry.attributes.glyph.setX(count++,atlasBlend>.35 ? item.glyph : 0);
       }
       dots.visible=count>0;
-      dots.material.size=near ? 3.7 : 2.65;
+      dots.material.size=near || highlighted===id ? 3.7 : 2.65;
       dots.material.opacity=.86*opacity;
       dots.geometry.setDrawRange(0,count);
       if(count){
         dots.geometry.attributes.position.needsUpdate=true;
         dots.geometry.attributes.color.needsUpdate=true;
+        dots.geometry.attributes.glyph.needsUpdate=true;
       }
       for(const [name,line] of lanes) {
-        line.visible=(id===active || (active==='map' && id==='english')) && show &&
-          entries.some((item)=>item.visible&&item.record.orbitGroup===name);
+        const inAtlas=active==='map'&&atlasBlend>.15&&(series===name || atlasLanes.includes(name)) &&
+          (!parent.entry.rings || highlighted===id || series===name);
+        line.visible=(near || inAtlas) && show && visibleLanes.has(name);
         if(!line.visible)continue;
         const {orbit,basis}=line.userData;
         line.position.copy(parent.position);
+        line.scale.setScalar(spread);
         line.quaternion.copy(frame).multiply(rotation.setFromAxisAngle(spinAxis,orbit.nodeRate*time))
           .multiply(basis).multiply(rotation.setFromAxisAngle(spinAxis,orbit.apsisRate*time));
-        line.material.opacity=active==='map' ? .038 : series===name ? .31 : series ? .035 : .10;
+        line.material.opacity=inAtlas ? (highlighted===id || series===name ? .28 : .105)*atlasBlend
+          : series===name ? .31 : series ? .035 : .10;
       }
     }
   }
