@@ -217,6 +217,8 @@ body[data-scene="map"] .transition-actions { right: 5vw; bottom: 8.2rem; text-al
 .countdown time, #view-status { color: var(--dim); }
 #view-status { font-size: .875rem; text-align: center; }
 .view-tools {display:flex;align-items:center;flex-shrink:0;gap:.35rem;pointer-events:auto;}
+#cruise { white-space: nowrap; }
+body:not([data-scene="home"]) #cruise { display: none; }
 #soundtrack {position:relative;}
 #soundtrack summary {display:flex;align-items:center;cursor:pointer;list-style:none;}
 #soundtrack summary::-webkit-details-marker {display:none;}
@@ -440,7 +442,10 @@ body[data-scene="map"] .destination { min-height: 38px; }
   .hero .lede { margin: .55rem 0 .35rem; }
   .brief { bottom: 4.5rem; } .brief h2 { font-size: 2.1rem; } .timeline { top: 3.9rem; }
 }
-@media (max-width: 359px) { #view-status { display: none; } .navigation nav { gap: .45rem; } }
+@media (max-width: 359px) {
+  #view-status, body[data-scene="home"] #quality-value { display: none; }
+  .navigation nav { gap: .45rem; }
+}
 @media (max-width: 700px) {
   body[data-scene="map"] .destination-list { bottom: 7.85rem; }
   .cinema-dock { left: 1.15rem; bottom: 4.86rem; }

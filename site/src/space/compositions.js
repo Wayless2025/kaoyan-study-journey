@@ -40,11 +40,12 @@ export function createHorizonCamera() {
   const north=new THREE.Vector3(0,1,0);
   const sunward=new THREE.Vector3(), radial=new THREE.Vector3(), tangent=new THREE.Vector3();
   const position=new THREE.Vector3(), aim=new THREE.Vector3(), view=new THREE.Vector3(), up=new THREE.Vector3();
-  return function horizonCamera(earth,mobile,hover) {
+  return function horizonCamera(earth,mobile,hover,phase) {
     const altitude=mobile ? 1.34 : 1.32;
+    const sweep=Math.sin(phase);
     sunward.copy(earth).negate().normalize();
-    radial.copy(sunward).applyAxisAngle(north,1.67+hover.x*.018);
-    radial.y+=.29-hover.y*.011;
+    radial.copy(sunward).applyAxisAngle(north,1.67+sweep*.105+hover.x*.018);
+    radial.y+=.29+Math.sin(phase*2)*.016-hover.y*.011;
     radial.normalize();
     tangent.copy(sunward).addScaledVector(radial,-sunward.dot(radial)).normalize();
     tangent.applyAxisAngle(radial,-1.14);
@@ -52,7 +53,7 @@ export function createHorizonCamera() {
     const angle=Math.asin(1/altitude)+(mobile ? -.044 : .014);
     view.copy(radial).multiplyScalar(-Math.cos(angle)).addScaledVector(tangent,Math.sin(angle));
     aim.copy(position).addScaledVector(view,10);
-    up.copy(radial).applyAxisAngle(view,mobile ? -.22 : -.29);
+    up.copy(radial).applyAxisAngle(view,(mobile ? -.22 : -.29)+sweep*.016);
     return pose(position.x,position.y,position.z,aim.x,aim.y,aim.z,0,0,up);
   };
 }

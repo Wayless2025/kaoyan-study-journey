@@ -542,6 +542,7 @@ $('quality').onclick=()=>{
   mode=modes[(modes.indexOf(mode)+1)%modes.length];
   graphics?.setQuality(mode);
 };
+$('cruise').onclick=()=>graphics?.toggleCruise();
 function renderObserved() {
   const list=$('observed-list');
   list.replaceChildren();
@@ -624,6 +625,7 @@ function showFallback(){
   $('sky').hidden=true;
   $('world-labels').hidden=true;
   $('quality').hidden=true;
+  $('cruise').hidden=true;
   if(graphics)graphics.dispose();
   graphics=null;
   applyState(target);
@@ -677,6 +679,12 @@ async function run() {
       onHover:showHover,
       onReady(){document.body.dataset.engine='ready';},
       onQuality(setting,tier){$('quality-value').textContent=setting==='auto'?['自动 · 省电','自动 · 均衡','自动'][tier]:setting==='low'?'省电':'高';},
+      onCruise(value){
+        const control=$('cruise');
+        control.hidden=false;
+        control.setAttribute('aria-pressed',String(value));
+        control.textContent=value ? '暂停巡航' : '开启巡航';
+      },
       onLost:showFallback,
       onSkyDate(date){orbitalDate=date;updateMapCaption();},
       onOrbitEnd(){setOrbitalPlayback(false);},
