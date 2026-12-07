@@ -8913,5 +8913,121 @@
     "folder": "英语一/真题/2018年/翻译",
     "published_at": "2026-12-06T22:15:37+08:00",
     "source": "https://www.douyin.com/note/7716194521726284281"
+  },
+  {
+    "id": "7716418503704122105",
+    "title": "2027肖四 卷一 35/50。#考研 #27考研 #考研政治 #肖四 #政治考研复习规划",
+    "created_at": 1796618687,
+    "images": [
+      {
+        "file": "政治/模拟题/2027年/肖秀荣/四套卷/卷一/7716418503704122105-001.webp",
+        "index": 1,
+        "width": 1080,
+        "height": 1480,
+        "bytes": 32810,
+        "sha256": "dece72726c5efb5899852115861fbf74b341035a127a10d52b132bd177d9c545"
+      }
+    ],
+    "short": "2027肖四 卷一 35/50",
+    "year": 2027,
+    "minutes": null,
+    "ratio": [
+      35,
+      50
+    ],
+    "score": 35,
+    "maximum": 50,
+    "score_expression": null,
+    "subject": "政治",
+    "kind": "模拟题",
+    "teacher": "肖秀荣",
+    "series": "四套卷",
+    "volume": "卷一",
+    "folder": "政治/模拟题/2027年/肖秀荣/四套卷/卷一",
+    "published_at": "2026-12-07T12:44:47+08:00",
+    "source": "https://www.douyin.com/note/7716418503704122105"
+  },
+  {
+    "id": "7716571114230884849",
+    "title": "2027王道模拟卷卷七选择题 28/40。#考研 #408 #模拟卷 #冲刺押题 #模拟试题",
+    "created_at": 1796654220,
+    "images": [
+      {
+        "file": "408/模拟题/2027年/王道/卷七/7716571114230884849-001.webp",
+        "index": 1,
+        "width": 4096,
+        "height": 3072,
+        "bytes": 1312952,
+        "sha256": "b49c9823ac39693e47b8d697abaaff6600ae9d66d6dafa644ff79a37a2ca6edc"
+      },
+      {
+        "file": "408/模拟题/2027年/王道/卷七/7716571114230884849-002.webp",
+        "index": 2,
+        "width": 4096,
+        "height": 3072,
+        "bytes": 783662,
+        "sha256": "00bdf892159c277409ffa393abf2d083848fb465f97ad9ae2a370a8d0f9e2e59"
+      },
+      {
+        "file": "408/模拟题/2027年/王道/卷七/7716571114230884849-003.webp",
+        "index": 3,
+        "width": 4096,
+        "height": 3072,
+        "bytes": 723310,
+        "sha256": "32f8e0f681709cd6e9fa156d26353a2ee86eb86ec23d20f42108b8aabb0c0049"
+      }
+    ],
+    "short": "2027王道模拟卷卷七选择题 28/40",
+    "year": 2027,
+    "minutes": null,
+    "ratio": [
+      28,
+      40
+    ],
+    "score": 28,
+    "maximum": 40,
+    "score_expression": null,
+    "subject": "408",
+    "kind": "模拟题",
+    "series": "王道",
+    "volume": "卷七",
+    "part": "选择题",
+    "folder": "408/模拟题/2027年/王道/卷七",
+    "published_at": "2026-12-07T22:37:00+08:00",
+    "source": "https://www.douyin.com/note/7716571114230884849"
+  },
+  {
+    "id": "7716578852076876465",
+    "title": "2013年英一小作文 7/10。#考研 #英语作文 #英一 #英语写作备考",
+    "created_at": 1796656021,
+    "images": [
+      {
+        "file": "英语一/真题/2013年/小作文/7716578852076876465-001.webp",
+        "index": 1,
+        "width": 1272,
+        "height": 2240,
+        "bytes": 80212,
+        "sha256": "e71236f52f182fbb9eac1e82d56bbb936c6e71ad3605652d9882f99d0e1b69a8"
+      }
+    ],
+    "short": "2013年英一小作文 7/10",
+    "year": 2013,
+    "minutes": null,
+    "ratio": [
+      7,
+      10
+    ],
+    "score": 7,
+    "maximum": 10,
+    "score_expression": null,
+    "subject": "英语一",
+    "kind": "真题",
+    "part": "小作文",
+    "text_number": null,
+    "correct": null,
+    "total_questions": null,
+    "folder": "英语一/真题/2013年/小作文",
+    "published_at": "2026-12-07T23:07:01+08:00",
+    "source": "https://www.douyin.com/note/7716578852076876465"
   }
 ]
