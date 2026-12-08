@@ -483,9 +483,9 @@
 
 ## 放榜前，先封一卦
 
-初试前，给未来的自己留了两份猜测。一份取卦意，一份投硬币。2026-12-08 封存，等成绩出来再拆开看。
+初试前，给未来的自己留了三份猜测。ChatGPT 一份，Codex 的卦后押注和投币取数各一份。等成绩出来，再分批拆开看。
 
-[查看彩蛋与封存凭证](初试彩蛋.md) · [在航行日志中打开](https://wayless2025.github.io/kaoyan-study-journey/#forecast)
+[查看彩蛋与封存凭证](初试彩蛋.md) · [打开独立彩蛋页](https://wayless2025.github.io/kaoyan-study-journey/forecast.html)
 
 ## 每日记录
 

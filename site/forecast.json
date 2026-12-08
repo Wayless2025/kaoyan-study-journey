@@ -70,5 +70,20 @@
         }
       ]
     }
-  ]
+  ],
+  "chatgpt": {
+    "agreedOn": "2026-12-02",
+    "sealedOn": "2026-12-08",
+    "stages": {
+      "preliminary": {
+        "sha256": "bf0b19bf4fa25143253dd7f1217b25028704ed39cad8ffb0e4e4ded61255fbd3"
+      },
+      "cutoff": {
+        "sha256": "74ef30c2568c18e5959ec53ccf38a9fb4755ead306c192933896f9f71dcefd99"
+      },
+      "ranking": {
+        "sha256": "d408952187c2a2370bdb549fb6353fba9433a45988c7c30b9e9171690c737d39"
+      }
+    }
+  }
 }

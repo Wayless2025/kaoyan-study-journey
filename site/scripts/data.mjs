@@ -1,6 +1,5 @@
 import { readFile, lstat } from 'node:fs/promises';
 import { join, resolve, relative, isAbsolute } from 'node:path';
-import { loadForecast } from './forecast.mjs';
 
 const repo = 'https://github.com/Wayless2025/kaoyan-study-journey';
 const raw = 'https://raw.githubusercontent.com/Wayless2025/kaoyan-study-journey/main';
@@ -70,13 +69,12 @@ function normalize(record) {
 }
 
 export async function buildData(repository) {
-  const [manifest, diary, checkins, home, mission, forecast] = await Promise.all([
+  const [manifest, diary, checkins, home, mission] = await Promise.all([
     readFile(join(repository, 'archive-manifest.json'), 'utf8').then(JSON.parse),
     readFile(join(repository, '每日记录.md'), 'utf8'),
     readFile(join(repository, '背诵打卡', 'README.md'), 'utf8'),
     readFile(join(repository, 'README.md'), 'utf8'),
     readFile(join(repository, 'site', 'mission.json'), 'utf8').then(JSON.parse),
-    loadForecast(),
   ]);
   const unique = [...new Map(manifest.map((record) => [String(record.id),record])).values()];
   let missingMedia = 0;
@@ -119,7 +117,6 @@ export async function buildData(repository) {
     checkinUrl: archiveUrl('背诵打卡/README.md'),
     workbook: archiveUrl('背诵打卡/2026/2026年每日背诵统计.xlsx'),
     diaryUrl: archiveUrl('每日记录.md'),
-    forecast: { ...forecast, guide: archiveUrl('初试彩蛋.md') },
     checkinImageCount: Number(checkins.match(/共 (\d+) 张打卡图/)?.[1] ?? 0),
   };
 }

@@ -4,12 +4,13 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import sharp from 'sharp';
 import { buildData } from './data.mjs';
+import { loadForecast } from './forecast.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const repository = resolve(root, '..');
 const output = resolve(root, 'dist');
 if (dirname(output) !== resolve(root) || basename(output) !== 'dist') throw new Error('构建目录错误');
-const data = await buildData(repository);
+const [data, forecast] = await Promise.all([buildData(repository), loadForecast()]);
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 // Serve a bounded amount of original media from Pages, where it is only fetched
@@ -66,15 +67,18 @@ for(const file of ['draco_decoder.js','draco_decoder.wasm','draco_wasm_wrapper.j
 }
 await Promise.all([
   cp(join(root, 'style.css'), join(output, 'style.css')),
+  cp(join(root, 'forecast.html'), join(output, 'forecast.html')),
+  cp(join(root, 'forecast.css'), join(output, 'forecast.css')),
   cp(join(root, 'assets'), join(output, 'assets'), { recursive: true }),
   cp(join(root, 'node_modules', 'three', 'LICENSE'), join(output, 'THREE-LICENSE.txt')),
   cp(join(root, '素材与许可证.md'), join(output, '素材与许可证.md')),
   writeFile(join(output, 'archive.json'), JSON.stringify(data)),
+  writeFile(join(output, 'forecast.json'), JSON.stringify(forecast)),
   writeFile(join(output, '.nojekyll'), ''),
 ]);
 const {metafile}=await build({
   absWorkingDir: root,
-  entryPoints: ['src/app.js'],
+  entryPoints: ['src/app.js', 'src/forecast.js'],
   outdir: output,
   bundle: true,
   splitting: true,

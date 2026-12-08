@@ -1,7 +1,6 @@
 import {el, link, score, daysBetween} from './dom.js';
 import { hasWaypoint, learningRecord, matches, recordCounts, workDate, workTitle } from './records.js';
 import { ImageReader } from './image-reader.js';
-import { forecastCard } from './forecast.js';
 
 const tabs=[['practice','练习原图'],['scores','成绩曲线'],['trail','打卡轨迹'],['logs','航行日志']];
 
@@ -119,7 +118,7 @@ export class Archive {
     if(subject) this.subject=subject;
     this.filters=filters;
     this.show();
-    this.select(tab,filters.forecast);
+    this.select(tab);
     this.heading.focus();
   }
 
@@ -202,7 +201,7 @@ export class Archive {
     this.heading.focus();
   }
 
-  select(tab, expandForecast = false) {
+  select(tab) {
     this.chartObserver?.disconnect();
     this.active=tab;
     this.limit=18;
@@ -216,7 +215,7 @@ export class Archive {
     if(tab==='practice')this.practices();
     else if(tab==='scores')this.scores();
     else if(tab==='trail')this.trail();
-    else this.logs(expandForecast);
+    else this.logs();
   }
 
   subjectSelect() {
@@ -528,10 +527,7 @@ export class Archive {
     container.append(list);this.content.append(container);
   }
 
-  logs(expandForecast) {
-    if(this.store.forecast && !this.filters?.date) {
-      this.content.append(forecastCard(this.store.forecast,expandForecast));
-    }
+  logs() {
     this.content.append(link('日记原文',this.store.diaryUrl));
     for(const log of this.store.logs){
       if (this.filters?.date && this.filters.date!==log.date) continue;

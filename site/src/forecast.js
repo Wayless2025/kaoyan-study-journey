@@ -1,76 +1,121 @@
 import { el, link } from './dom.js';
 
-const format = (value, unit) => unit === 'percent' ? `前 ${value}%` : `${value} 分`;
+const guide = 'https://github.com/Wayless2025/kaoyan-study-journey/blob/main/%E5%88%9D%E8%AF%95%E5%BD%A9%E8%9B%8B.md';
+const groups = [['chatgpt', 'ChatGPT'], ['codex', 'Codex']];
+const columns = [['chatgpt','ChatGPT','截图占卜'], ['hexagram','Codex','卦后押注'], ['coins','Codex','投币取数']];
 
-function comparison(rows) {
-  const table = el('table');
-  const header = table.createTHead().insertRow();
-  for (const label of ['项目', '卦后押注', '投币取数', '实际']) {
-    const cell = el('th', label);
-    cell.scope = 'col';
-    header.append(cell);
-  }
-
-  const body = table.createTBody();
-  for (const { label, unit, hexagram, coins, actual } of rows) {
-    const row = body.insertRow();
-    const name = el('th', label);
-    name.scope = 'row';
-    row.append(name);
-    for (const prediction of [hexagram, coins]) {
-      row.insertCell().textContent = format(prediction, unit);
-    }
-    const result = row.insertCell();
-    if (actual === null) {
-      result.textContent = '暂无数据';
-    } else {
-      result.textContent = format(actual, unit);
-      const difference = unit === 'percent' ? '个百分点' : '分';
-      const gaps = [hexagram, coins].map((value) => Number(Math.abs(value - actual).toFixed(2)));
-      result.append(el('small', `两版分别差 ${gaps[0]} / ${gaps[1]} ${difference}`));
-    }
-  }
-  return table;
+function format({ value, unit }) {
+  if (unit === 'percent') return `前 ${value}%`;
+  if (unit === 'place') return `第 ${value} 名`;
+  if (unit === 'score') return `${value} 分`;
+  return value;
 }
 
-function stagePanel({ id, title, trigger, sha256, reveal }) {
-  const section = el('section', '', 'forecast-stage');
-  const heading = el('div', '', 'forecast-stage-title');
-  heading.append(el('h4', title), el('span', reveal ? '已揭晓' : '已封存', 'forecast-state'));
-  section.append(heading, el('p', reveal ? `${reveal.releasedOn} 揭晓` : trigger, 'metadata'));
-  if (reveal) {
-    const original = link('下载封存原文', `data:application/json;charset=utf-8,${encodeURIComponent(reveal.payload)}`);
-    original.download = `odyssey-forecast-${id}.json`;
-    section.append(comparison(reveal.rows), original);
+function difference(prediction, actual) {
+  const matching = actual.find(({ unit }) => unit === prediction.unit);
+  if (!matching) return '';
+  if (prediction.unit === 'result') return prediction.value === matching.value ? '与实际一致' : '与实际不同';
+  const unit = { score: '分', place: '名', percent: '个百分点' }[prediction.unit];
+  const distance = Number(Math.abs(prediction.value - matching.value).toFixed(2));
+  return distance ? `差 ${distance} ${unit}` : '与实际一致';
+}
+
+function comparison(rows, seals) {
+  const wrapper = el('div', '', 'forecast-comparison');
+  wrapper.tabIndex = 0;
+  wrapper.setAttribute('aria-label', '预测与实际结果对照');
+  const table = el('table');
+  const header = table.createTHead().insertRow();
+  for (const [label, method] of [['项目'], ...columns.map((column) => column.slice(1)), ['实际结果']]) {
+    const cell = el('th', label);
+    cell.scope = 'col';
+    if (method) cell.append(el('small', method));
+    header.append(cell);
   }
+  const body = table.createTBody();
+  for (const record of rows) {
+    const row = body.insertRow();
+    const name = el('th', record.label);
+    name.scope = 'row';
+    row.append(name);
+    for (const [key] of columns) {
+      const value = record[key];
+      const cell = row.insertCell();
+      const seal = seals[key === 'chatgpt' ? 'chatgpt' : 'codex'];
+      cell.textContent = value ? format(value) : seal.payload ? '—' : '待揭晓';
+      if (value) {
+        const gap = difference(value, record.actual);
+        if (gap) cell.append(el('small', gap));
+      }
+    }
+    row.insertCell().textContent = record.actual.map(format).join(' · ') || '暂无数据';
+  }
+  wrapper.append(table);
+  return wrapper;
+}
+
+function proofPanel(seals, id) {
   const proof = el('details', '', 'forecast-proof');
-  proof.append(el('summary', 'SHA-256 封存校验值'), el('code', sha256));
-  section.append(proof);
+  const list = el('dl');
+  for (const [key, label] of groups) {
+    const seal = seals[key];
+    const description = el('dd');
+    description.append(el('code', seal.sha256));
+    if (seal.payload) {
+      const original = link(`下载 ${label} 封存原文`, `data:application/json;charset=utf-8,${encodeURIComponent(seal.payload)}`);
+      original.download = `odyssey-forecast-${key}-${id}.json`;
+      description.append(original);
+    }
+    list.append(el('dt', label), description);
+  }
+  proof.append(el('summary', '查验封存凭证'), list);
+  return proof;
+}
+
+function stagePanel({ id, title, trigger, seals, rows }) {
+  const section = el('section', '', 'forecast-stage');
+  const heading = el('header', '', 'forecast-stage-title');
+  const released = Object.values(seals).filter(({ releasedOn }) => releasedOn);
+  const status = ['已封存', '部分揭晓', '已揭晓'][released.length];
+  heading.append(el('h3', title), el('span', status, 'forecast-state'));
+  const date = released.map(({ releasedOn }) => releasedOn).sort().at(-1);
+  section.append(heading, el('p', date ? `${date} 揭晓` : trigger, 'forecast-muted'));
+  if (rows) section.append(comparison(rows, seals));
+  section.append(proofPanel(seals, id));
   return section;
 }
 
-export function forecastCard({ sealedOn, stages, guide }, expanded = false) {
-  const card = el('details', '', 'forecast');
-  card.open = expanded;
-  const summary = el('summary', '', 'forecast-title');
-  const title = el('span', '', 'forecast-name');
-  const date = el('time', `${sealedOn} · 考前封存`, 'forecast-date');
-  date.dateTime = sealedOn;
-  title.append(date, el('strong', '放榜前，先封一卦'));
-  const revealed = stages.filter((stage) => stage.reveal).length;
-  summary.append(title, el('span', revealed ? `${revealed} / ${stages.length} 已揭晓` : '等待揭晓', 'forecast-state'));
-
-  const body = el('div', '', 'forecast-body');
-  body.append(el('p', '初试前，给未来的自己留了两份猜测。一份取卦意，一份投硬币。等成绩出来，再回来拆开看看。'));
-  const methods = el('dl', '', 'forecast-methods');
-  methods.append(
-    el('dt', '卦后押注'), el('dd', '按初试开场时间起梅花易数，得风泽中孚，六四动，变天泽履，再按卦意押数。'),
-    el('dt', '投币取数'), el('dd', '先定各项区间，每项模拟投币六次，按比例换算。四科相加得总分，三项排名各自取数。'),
+function render({ sealedOn, chatgpt, stages }) {
+  const source = el('div', '', 'forecast-sources');
+  const gpt = el('section');
+  gpt.append(
+    el('h3', 'ChatGPT'),
+    el('p', `${chatgpt.agreedOn} 立约 · ${chatgpt.sealedOn} 归档`, 'forecast-date'),
+    el('p', '按我提供的截图归档。截图列出了具体名次和最终录取预测，起卦步骤未随截图提供。'),
   );
-  const stagesList = el('div', '', 'forecast-stages');
-  if (!revealed) stagesList.classList.add('forecast-stages-sealed');
-  stagesList.append(...stages.map(stagePanel));
-  body.append(methods, stagesList, link('查看封存与揭晓规则', guide));
-  card.append(summary, body);
-  return card;
+  const codex = el('section');
+  const methods = el('dl');
+  methods.append(
+    el('dt', '卦后押注'), el('dd', '以初试开场时间起梅花易数，得风泽中孚，六四动，变天泽履，再按卦意押数。'),
+    el('dt', '投币取数'), el('dd', '先定区间，再用六次模拟投币换算每一项。三项排名均以百分比表示。'),
+  );
+  codex.append(el('h3', 'Codex'), el('p', `${sealedOn} 封存`, 'forecast-date'), methods);
+  source.append(gpt, codex);
+  const stageList = el('div', '', 'forecast-stages');
+  if (stages.some(({ rows }) => rows)) stageList.classList.add('forecast-stages-revealed');
+  stageList.append(...stages.map(stagePanel));
+  document.getElementById('forecast-sources').replaceChildren(source);
+  document.getElementById('forecast-releases').replaceChildren(stageList);
+  document.getElementById('forecast-rules').append(link('查看起卦、换算和核验规则', guide));
 }
+
+fetch('./forecast.json')
+  .then((response) => {
+    if (!response.ok) throw new Error('Failed to load forecast');
+    return response.json();
+  })
+  .then(render)
+  .catch(() => {
+    document.getElementById('forecast-sources').replaceChildren(el('p','彩蛋暂时无法加载。'),link('查看 GitHub 封存记录',guide));
+    document.getElementById('forecast-releases').replaceChildren();
+  });

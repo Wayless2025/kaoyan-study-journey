@@ -454,10 +454,6 @@ function locationTarget() {
 }
 
 function followLocation() {
-  if(location.hash==='#forecast') {
-    archive.open('logs','全部',{forecast:true});
-    return;
-  }
   const {id,record}=locationTarget();
   if(!record && location.hash===recordCloseHash && archive.restoreBrowse())return;
   if(record && history.state?.inlineRecord && archive.dialog.open) {
@@ -636,6 +632,10 @@ function showFallback(){
 }
 
 async function run() {
+  if(location.hash==='#forecast') {
+    location.replace('./forecast.html');
+    return;
+  }
   const loading=fetch('./archive.json').then((response)=>{
     if(!response.ok)throw new Error('Failed to load public archive');
     return response.json();
