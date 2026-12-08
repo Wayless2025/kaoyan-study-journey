@@ -454,6 +454,10 @@ function locationTarget() {
 }
 
 function followLocation() {
+  if(location.hash==='#forecast') {
+    archive.open('logs','全部',{forecast:true});
+    return;
+  }
   const {id,record}=locationTarget();
   if(!record && location.hash===recordCloseHash && archive.restoreBrowse())return;
   if(record && history.state?.inlineRecord && archive.dialog.open) {

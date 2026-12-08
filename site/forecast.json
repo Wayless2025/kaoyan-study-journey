@@ -1,0 +1,74 @@
+{
+  "sealedOn": "2026-12-08",
+  "stages": [
+    {
+      "id": "preliminary",
+      "title": "初试成绩与名次",
+      "trigger": "查到初试成绩后",
+      "sha256": "bd935aa6a4d7ae491d59e812543ae1f1b0738724f5ff01f29240c4600eaa2b47",
+      "items": [
+        {
+          "key": "politics",
+          "label": "政治",
+          "unit": "score"
+        },
+        {
+          "key": "english",
+          "label": "英语一",
+          "unit": "score"
+        },
+        {
+          "key": "math",
+          "label": "数学一",
+          "unit": "score"
+        },
+        {
+          "key": "cs",
+          "label": "408",
+          "unit": "score"
+        },
+        {
+          "key": "total",
+          "label": "初试总分",
+          "unit": "score"
+        },
+        {
+          "key": "preliminaryRank",
+          "label": "初试排名",
+          "unit": "percent"
+        }
+      ]
+    },
+    {
+      "id": "cutoff",
+      "title": "复试线",
+      "trigger": "方向复试线公布后",
+      "sha256": "2761f37cc03143cc4ce66d68b62b7ea48c7c9f554a6cc85c87337f15aa1f0d88",
+      "items": [
+        {
+          "key": "cutoff",
+          "label": "复试线",
+          "unit": "score"
+        }
+      ]
+    },
+    {
+      "id": "ranking",
+      "title": "复试与综合排名",
+      "trigger": "复试及录取结果公布后",
+      "sha256": "09af74cdcb3bb6a74e64eb035cb9e149713498a402143434aed25788df168472",
+      "items": [
+        {
+          "key": "interviewRank",
+          "label": "复试排名",
+          "unit": "percent"
+        },
+        {
+          "key": "overallRank",
+          "label": "综合排名",
+          "unit": "percent"
+        }
+      ]
+    }
+  ]
+}
