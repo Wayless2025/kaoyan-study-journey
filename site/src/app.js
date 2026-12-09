@@ -20,7 +20,7 @@ const observedNames={english:'地球',politics:'火星',math:'水星',computing:
 const physicalNames={...observedNames,exam:'太阳'};
 const ephemerisFields=new Map();
 const status=$('view-status');
-const modes=['auto','low','high'];
+const modes=['auto','low','high','ultra'];
 const orbitTime=new Intl.DateTimeFormat('zh-CN',{
   timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,
 });
@@ -682,7 +682,12 @@ async function run() {
       canvas:$('sky'),labels,checkins:store.trail,records:store.practices,epoch:store.examDate,priority,onSelect:fly,
       onHover:showHover,
       onReady(){document.body.dataset.engine='ready';},
-      onQuality(setting,tier){$('quality-value').textContent=setting==='auto'?['自动 · 省电','自动 · 均衡','自动'][tier]:setting==='low'?'省电':'高';},
+      onQuality(setting,tier){
+        const label=setting==='auto' ? ['自动 · 省电','自动 · 均衡','自动'][tier] : {low:'省电',high:'高',ultra:'极致'}[setting];
+        $('quality-value').textContent=label;
+        $('quality').dataset.mode=setting;
+        $('quality').setAttribute('aria-label',`切换渲染画质，当前${label}`);
+      },
       onCruise(value){
         const control=$('cruise');
         control.hidden=false;

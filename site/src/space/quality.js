@@ -1,9 +1,10 @@
 export class Quality {
-  constructor(resize, onQuality, software) {
+  constructor(resize, onQuality, software, maximumViewport) {
     this.resize = resize;
     this.onQuality = onQuality;
     this.mode = 'auto';
     this.software = software;
+    this.maximumViewport = maximumViewport;
     this.softwareRatio=.48;
     this.tier = this.automaticTier();
     this.window = [];
@@ -18,14 +19,21 @@ export class Quality {
   setMode(mode) {
     this.mode = mode;
     this.softwareRatio=.48;
-    this.tier = mode === 'low' ? 0 : mode === 'high' ? 2 : this.automaticTier();
+    this.tier = ({ low: 0, high: 2, ultra: 3 })[mode] ?? this.automaticTier();
     this.window.length = 0;
     this.resize();
     this.onQuality(this.mode,this.tier);
   }
 
-  ratio() {
-    return Math.min(window.devicePixelRatio || 1, [this.software ? this.softwareRatio : .75,1.2,1.65][this.tier]);
+  get ultra() { return this.tier === 3; }
+
+  ratio(width, height) {
+    const native = window.devicePixelRatio || 1;
+    if (this.ultra) {
+      const [maximumWidth, maximumHeight] = this.maximumViewport;
+      return Math.min(native, maximumWidth/width, maximumHeight/height);
+    }
+    return Math.min(native, [this.software ? this.softwareRatio : .75, 1.2, 1.65][this.tier]);
   }
 
   record(milliseconds, active) {
@@ -44,10 +52,10 @@ export class Quality {
     this.onQuality(this.mode,this.tier);
   }
 
-  report() {
+  report(width, height) {
     const samples = this.total.slice(-180).sort((a,b)=>a-b);
     const mean = samples.reduce((a,b)=>a+b,0) / (samples.length || 1);
     return { count:samples.length, fps:mean ? 1000/mean : 0, median:samples[Math.floor(samples.length*.5)],
-      p95:samples[Math.floor(samples.length*.95)], tier:this.tier, mode:this.mode, pixelRatio:this.ratio() };
+      p95:samples[Math.floor(samples.length*.95)], tier:this.tier, mode:this.mode, pixelRatio:this.ratio(width,height) };
   }
 }

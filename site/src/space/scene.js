@@ -107,6 +107,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const dust=createZodiacalSky(world,renderer);
   let skyLevel=0;
   function loadSky(resolution,level) {
+    if (level<=skyLevel) return;
     assets.get(resolution).then((texture)=>{
       if(disposed || level<skyLevel) return;
       skyLevel=level;
@@ -168,7 +169,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   let pinch=0;
   let hoverProbe=null, hoverTime=0;
   let offsetX=Infinity, offsetY=Infinity;
-  const quality = new Quality(size,onQuality,/swiftshader|llvmpipe|software|warp/i.test(gpu));
+  const renderbufferLimit=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
+  const maximumViewport=Array.from(gl.getParameter(gl.MAX_VIEWPORT_DIMS),(limit)=>Math.min(limit,renderbufferLimit));
+  const quality = new Quality(size,onQuality,/swiftshader|llvmpipe|software|warp/i.test(gpu),maximumViewport);
   const models=createModelLoader();
   const planets = createWorlds(world,assets,schedule,models,priority);
   planets.update(day,0,0);
@@ -353,12 +356,13 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     if (disposed) return;
     width=Math.max(1,canvas.clientWidth);
     height=Math.max(1,canvas.clientHeight);
-    renderer.setPixelRatio(quality.ratio());
-    renderer.setSize(width,height,false);
+    renderer.setDrawingBufferSize(width,height,quality.ratio(width,height));
     camera.aspect=width/height;
     positionAtlas(atlas,planets.bodies,camera.aspect,camera.fov);
     offsetX=offsetY=Infinity;
-    planets.quality(quality.tier===0);
+    planets.quality(quality.tier);
+    dust.setQuality(quality.ultra);
+    assets.setMaximumFiltering(quality.ultra);
     schedule();
   }
 
@@ -445,7 +449,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     spacingBlend=motion.matches ? targetSpacing : THREE.MathUtils.lerp(spacingBlend,targetSpacing,1-Math.exp(-dt*4));
     if(Math.abs(spacingBlend-targetSpacing)<.002)spacingBlend=targetSpacing;
     const displayObservations=!archiveVisible&&atlasBlend<.15;
-    observed.update(stamp,day,nearby,inSpace&&displayObservations,scaleBlend>.95,tracked,spacingBlend,groundTrack);
+    observed.update(stamp,day,nearby,inSpace&&displayObservations,scaleBlend>.95,tracked,spacingBlend,groundTrack,quality.ultra);
     roverSiteMarker.visible=active==='politics' && roverActive && !archiveVisible;
     if(roverSiteMarker.visible) {
       const mars=planets.bodies.get('politics');
@@ -488,8 +492,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     }
     const visibleStars=meteredStars(nearby);
     starExposure=motion.matches ? visibleStars : THREE.MathUtils.lerp(starExposure,visibleStars,1-Math.exp(-dt*2.6));
-    stars.update(day,solarObserver,quality.ratio(),starExposure*(mapMode==='cinema' ? 1.16 : 1),quality.tier===0);
-    dust.update(solarObserver,camera.position,didRender && quality.tier>0 && !quality.software);
+    stars.update(day,solarObserver,renderer.getPixelRatio(),starExposure*(mapMode==='cinema' ? 1.16 : 1),quality.tier===0);
+    dust.update(solarObserver,camera.position,didRender && quality.tier>0 && (!quality.software || quality.ultra));
     path.visible=active==='trail';
     for (const [id,guide] of guides) {
       guide.visible=active==='map'&&!controller.flying&&mapMode!=='study'&&(mapMode!=='cinema'||highlighted===id);
@@ -845,10 +849,14 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     inspect(value){inspecting=value;schedule();},
     setQuality(value){
       quality.setMode(value);
-      if(value==='high' && !navigator.connection?.saveData)planets.load('english',true,true);
+      if (quality.ultra) {
+        loadSky('sky-catalog',2);
+        planets.prepareObservedClouds();
+        for (const id of ['english','politics','math','computing','exam']) planets.load(id,true,true);
+      } else if(value==='high' && !navigator.connection?.saveData) planets.load('english',true,true);
     },
     stats(options={}){
-      const report={ ...quality.report(), active, arrived, flying:controller.flying,
+      const report={ ...quality.report(width,height), active, arrived, flying:controller.flying,
         position:camera.position.toArray(), pixelWidth:canvas.width,pixelHeight:canvas.height,
         gpu, satellites:satellites.bodies.size, visibleSatellites:satellites.count(),
         drawCalls:renderer.info.render.calls, renderResources:{...renderer.info.memory}, scaleBlend, atlasBlend, mapMode,
@@ -866,6 +874,16 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
           officialModel:Boolean(item.model), atmosphere:Boolean(item.haze?.visible), sunVisible:item.solarVisibility,
         }));
         report.catalogueStars=stars.count();
+        report.renderedStars=stars.renderedCount();
+        report.skyTextureWidth=mood.material.map?.image?.width ?? 0;
+        report.zodiacalWidth=dust.resolution();
+        report.planetTextureWidths=Object.fromEntries(markerBodies.filter(({entry})=>entry.map).map(({entry,globe})=>[entry.id,globe.material.uniforms.day.value.image?.width ?? 0]));
+        const earth=planets.bodies.get('english');
+        report.earthSphereSegments=earth.globe.geometry.parameters.widthSegments;
+        report.earthAtmosphereDetail=earth.atmosphere.material.uniforms.detail.value;
+        report.earthTextureFiltering=earth.globe.material.uniforms.day.value.anisotropy;
+        report.ringSegments=planets.bodies.get('computing').rings.ring.geometry.parameters.thetaSegments;
+        report.drawingBuffer=[gl.drawingBufferWidth,gl.drawingBufferHeight];
         report.starExposure=starExposure;
         report.zodiacalUpdates=dust.updates();
         report.earthCloudDate=planets.projectionDate('english');

@@ -82,14 +82,26 @@ const smallOblate = small.clone().scale(1,.902,1);
 export function createTextureCache(renderer) {
   const loader = new THREE.TextureLoader();
   const textures = new Map();
+  const maximum = renderer.capabilities.getMaxAnisotropy();
+  let anisotropy = Math.min(8, maximum);
   return {
     supportsSize(size) { return renderer.capabilities.maxTextureSize>=size; },
+    setMaximumFiltering(enabled) {
+      const next=enabled ? maximum : Math.min(8,maximum);
+      if (anisotropy===next) return;
+      anisotropy=next;
+      for (const promise of textures.values()) promise.then((texture)=>{
+        if (texture.anisotropy===anisotropy) return;
+        texture.anisotropy=anisotropy;
+        texture.needsUpdate=true;
+      }).catch(()=>{});
+    },
     get(name, color = true) {
       if (!textures.has(name)) {
         const promise = loader.loadAsync(`./assets/worlds/${name}.webp`).then((texture) => {
           texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
           texture.wrapS = THREE.RepeatWrapping;
-          texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+          texture.anisotropy = anisotropy;
           return texture;
         }).catch((error)=>{
           if(textures.get(name)===promise) textures.delete(name);
@@ -417,6 +429,7 @@ const atmosphereFragment = `
   uniform float radius;
   uniform float shell;
   uniform float economy;
+  uniform float detail;
   uniform float terrestrial;
   uniform float martian;
   uniform vec3 axis;
@@ -463,11 +476,14 @@ const atmosphereFragment = `
       vec3 scatter = vec3(0.);
       vec3 optical = vec3(0.);
       float closest=clamp(-dot(eye,ray),start,finish);
-      for(int i=0;i<8;i++){
-        float part=mod(float(i),4.)*.25;
-        float next=part+.25;
-        float from=i<4 ? mix(closest,start,(1.-part)*(1.-part)) : mix(closest,finish,part*part);
-        float to=i<4 ? mix(closest,start,(1.-next)*(1.-next)) : mix(closest,finish,next*next);
+      float halfSteps = detail > .5 ? 12. : 4.;
+      for(int i=0;i<24;i++){
+        float sampleIndex=float(i);
+        if(sampleIndex>=2.*halfSteps) break;
+        float part=mod(sampleIndex,halfSteps)/halfSteps;
+        float next=part+1./halfSteps;
+        float from=sampleIndex<halfSteps ? mix(closest,start,(1.-part)*(1.-part)) : mix(closest,finish,part*part);
+        float to=sampleIndex<halfSteps ? mix(closest,start,(1.-next)*(1.-next)) : mix(closest,finish,next*next);
         vec3 p = eye + ray * (.5*(from+to));
         float altitude = max(0.,length(p)/radius-1.);
         float ozone=(altitude-.0039)/scaleHeights.z;
@@ -482,9 +498,9 @@ const atmosphereFragment = `
       gl_FragColor = vec4(1.-exp(-scatter*2.9*sunlightGain),.92);
     } else if(martian > .5) {
       float depth = 0.;
-      float steps = economy > .5 ? 3. : 8.;
+      float steps = economy > .5 ? 3. : detail > .5 ? 24. : 8.;
       float scaleHeight = radius*.0031;
-      for(int i=0;i<8;i++){
+      for(int i=0;i<24;i++){
         if(float(i)>=steps) break;
         vec3 p = eye + ray*(start+path*(float(i)+.5)/steps);
         float altitude = max(0.,length(p)-radius);
@@ -498,8 +514,8 @@ const atmosphereFragment = `
       gl_FragColor = vec4(dust*sunlightGain,(1.-exp(-.11*depth))*.73);
     } else {
     float lightDepth = 0.;
-    float steps = economy > .5 ? 1. : 6.;
-    for(int i=0;i<6;i++){
+    float steps = economy > .5 ? 1. : detail > .5 ? 18. : 6.;
+    for(int i=0;i<18;i++){
       if(float(i)>=steps) break;
       vec3 samplePoint = eye + ray * (start + path * (float(i)+.5)/steps);
       float altitude = max(0., length(flatten(samplePoint))-radius);
@@ -528,15 +544,20 @@ function glowTexture() {
   return new THREE.CanvasTexture(sheet);
 }
 
-function ringsMesh(radius, axis, sunlightGain) {
+function ringGeometry(radius, segments) {
   const [inner,outer]=saturnRingBounds;
-  const shape = new THREE.RingGeometry(radius*inner, radius*outer, 160);
+  const shape = new THREE.RingGeometry(radius*inner, radius*outer, segments);
   const dots = shape.attributes.position;
   const uv = shape.attributes.uv;
   for (let i=0; i<dots.count; i++) {
     const r = Math.hypot(dots.getX(i),dots.getY(i)) / radius;
     uv.setXY(i, (r-inner)/(outer-inner), .5);
   }
+  return shape;
+}
+
+function ringsMesh(radius, axis, sunlightGain) {
+  const shape=ringGeometry(radius,160);
   const material = new THREE.ShaderMaterial({
     vertexShader: vertex, side: THREE.DoubleSide, transparent: true, depthWrite: false,
     uniforms: { sun: { value: sunPosition }, body:{ value: new THREE.Vector3() }, radius:{ value: radius }, atlas:{ value: clear }, axis:{ value: axis }, solarDisc:{value:.00049}, sunlightGain },
@@ -590,7 +611,7 @@ function ringsMesh(radius, axis, sunlightGain) {
   orbit.rotation.z = -.28;
   orbit.rotation.x = .19;
   orbit.add(ring);
-  return { orbit, ring };
+  return { orbit, ring, baseGeometry:shape };
 }
 
 function starMaterial() {
@@ -804,7 +825,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
           vertexShader:vertex, fragmentShader:atmosphereFragment,
           transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
           uniforms:{ sun:{ value:lightOrigin }, body:{ value:position }, radius:{ value:radius },
-            shell:{ value:shell }, color:{ value:new THREE.Color(entry.atmosphere) }, economy:{ value:0 },
+            shell:{ value:shell }, color:{ value:new THREE.Color(entry.atmosphere) }, economy:{ value:0 }, detail:{ value:0 },
             axis:{value:pole},flattening:{value:entry.rings ? 1/.902-1 : 0},
             terrestrial:{value:map==='earth' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0}, sunlightGain,earthDepth },
         }));
@@ -861,8 +882,10 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
       return body.stationRequest;
     }
     if(body?.entry.sun) {
-      prepareSolarLayer(body,'disc','solar-disc','sun-aia304');
-      prepareSolarLayer(body,'continuum','solar-photosphere','sun-hmi');
+      if (detail || !navigator.connection?.saveData) {
+        prepareSolarLayer(body,'disc','solar-disc','sun-aia304');
+        prepareSolarLayer(body,'continuum','solar-photosphere','sun-hmi');
+      }
       body.solarTexture ??= textures.get('sun-euv').then((texture)=>{
         body.globe.material.uniforms.atlas.value=texture;
         body.globe.material.uniforms.ready.value=1;
@@ -925,6 +948,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     pending.set(key,loading);
     return loading;
   }
+  let ultraSphere, ultraOblate;
   const initial = priority==='map' ? Promise.all(['english','politics','math','computing','exam'].map((id)=>load(id)))
     : load(priority==='home' ? 'english' : priority);
 
@@ -942,7 +966,6 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
   }
 
   function prepareSolarLayer(body,layer,metadata,asset) {
-    if(navigator.connection?.saveData)return;
     const request=`${layer}Request`;
     body[request] ??= fetch(`./assets/observation/${metadata}.json`,{signal:AbortSignal.timeout(7000)})
       .then(async (response)=>{
@@ -1057,10 +1080,21 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         } else group.scale.setScalar(presentation ? THREE.MathUtils.lerp(1,presentation.scale,blend) : 1);
       }
     },
-    quality(low) {
+    quality(tier) {
+      const low=tier===0, ultra=tier===3;
+      if (ultra && !ultraSphere) {
+        ultraSphere=new THREE.SphereGeometry(1,160,112);
+        ultraOblate=ultraSphere.clone().scale(1,.902,1);
+      }
       for (const value of bodies.values()) {
         if(value.entry.marker) continue;
-        value.globe.geometry = value.entry.rings ? (low ? smallOblate : oblate) : low ? small : value.entry.id==='english' || value.entry.sun ? front : geometry;
+        if (value.rings) {
+          value.globe.geometry=ultra ? ultraOblate : low ? smallOblate : oblate;
+          if (ultra) value.rings.detailGeometry ??= ringGeometry(value.entry.radius,384);
+          value.rings.ring.geometry=ultra ? value.rings.detailGeometry : value.rings.baseGeometry;
+        } else {
+          value.globe.geometry=ultra ? ultraSphere : low ? small : value.entry.id==='english' || value.entry.sun ? front : geometry;
+        }
         if (value.globe.material.uniforms?.economy) value.globe.material.uniforms.economy.value = low ? 1 : 0;
         if(value.clouds) {
           const fragment=low ? earthEconomyFragment : planetFragment;
@@ -1074,6 +1108,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         if(value.atmosphere) {
           value.atmosphere.geometry = value.globe.geometry;
           value.atmosphere.material.uniforms.economy.value = low ? 1 : 0;
+          value.atmosphere.material.uniforms.detail.value = ultra ? 1 : 0;
         }
       }
     },
@@ -1081,8 +1116,11 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
       disposed=true;
       halo.dispose();
       const geometries=new Set([geometry,front,small,oblate,smallOblate]);
+      if (ultraSphere) { geometries.add(ultraSphere); geometries.add(ultraOblate); }
       const materials=new Set();
-      for (const { group,station,stationModel } of bodies.values()) {
+      for (const { group,station,stationModel,rings } of bodies.values()) {
+        if (rings) geometries.add(rings.baseGeometry);
+        if (rings?.detailGeometry) geometries.add(rings.detailGeometry);
         if(stationModel){stationModel.removeFromParent();releaseModel(stationModel);}
         station?.userData.texture?.dispose();
         group.traverse((object)=>{

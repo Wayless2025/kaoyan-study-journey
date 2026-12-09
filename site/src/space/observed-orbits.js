@@ -249,7 +249,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     if(item.haze)item.haze.material.uniforms.solarVisibility.value=transmission;
   }
 
-  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing, showGround) {
+  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing, showGround, ultra) {
     for(const item of entries.values()) {
       const {info,group,guide,haze}=item;
       const body=planets.get(info.parent);
@@ -258,7 +258,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       guide.visible=group.visible && parent===info.parent && tracked===info.id && !exact;
       if(!guide.visible)item.trailStep=null;
       if(!group.visible)continue;
-      if(tracked===info.id && !(item.retryAt>performance.now()))detail(item);
+      if((ultra || tracked===info.id) && !(item.retryAt>performance.now()))detail(item);
       if(info.texture && !item.texture) {
         item.texture=assets.get(info.texture).then((texture)=>{
           if(disposed)return;

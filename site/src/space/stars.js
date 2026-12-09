@@ -114,7 +114,7 @@ export function createStarField(world, redraw) {
         redraw();
       }).catch(()=>{});
   }
-  return {load,count:()=>count,
+  return {load,count:()=>count,renderedCount:()=>geometry.drawRange.count,
     update(day,position,ratio,exposure,low) {
       observer.set(position?.x??0,position?.y??0,position?.z??0).divideScalar(206264.806);
       material.uniforms.years.value=day/365.25+8.75;

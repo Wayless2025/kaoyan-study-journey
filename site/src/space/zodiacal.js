@@ -4,6 +4,7 @@ import * as THREE from 'three';
 const fragmentShader=`
   uniform vec3 observer;
   uniform vec3 dustPole;
+  uniform float samples;
   varying vec2 tex;
 
   void main() {
@@ -19,9 +20,10 @@ const fragmentShader=`
     float lengthAlong=-along+reach-start;
     if(lengthAlong<=0.){gl_FragColor=vec4(0.);return;}
     float column=0.;
-    for(int i=0;i<20;i++) {
-      float lower=float(i)/20.;
-      float upper=float(i+1)/20.;
+    for(int i=0;i<48;i++) {
+      if(float(i)>=samples) break;
+      float lower=float(i)/samples;
+      float upper=float(i+1)/samples;
       float step=lengthAlong*(upper*upper-lower*lower);
       vec3 samplePoint=observer+direction*(start+.5*lengthAlong*(upper*upper+lower*lower));
       vec3 relative=samplePoint-vec3(.0119,-.00215,-.00548);
@@ -47,7 +49,7 @@ export function createZodiacalSky(world,renderer) {
   const tilt=THREE.MathUtils.degToRad(2.03),node=THREE.MathUtils.degToRad(77.7);
   const dustPole=new THREE.Vector3(Math.sin(node)*Math.sin(tilt),Math.cos(tilt),Math.cos(node)*Math.sin(tilt));
   const shader=new THREE.ShaderMaterial({
-    depthWrite:false,depthTest:false,uniforms:{observer:{value:observer},dustPole:{value:dustPole}},
+    depthWrite:false,depthTest:false,uniforms:{observer:{value:observer},dustPole:{value:dustPole},samples:{value:20}},
     vertexShader:'varying vec2 tex; void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader,
   });
   const scene=new THREE.Scene();
@@ -65,6 +67,14 @@ export function createZodiacalSky(world,renderer) {
   let cacheValid=false,updates=0;
 
   return {
+    setQuality(ultra) {
+      const width=ultra ? 640 : 160;
+      if (target.width===width) return;
+      target.setSize(width,width/2);
+      shader.uniforms.samples.value=ultra ? 48 : 20;
+      cacheValid=false;
+    },
+    resolution:()=>target.width,
     update(position,eye,enabled) {
       dome.visible=enabled;
       if(!enabled)return;

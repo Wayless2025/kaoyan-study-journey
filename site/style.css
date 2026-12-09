@@ -229,6 +229,7 @@ body:not([data-scene="home"]) #cruise { display: none; }
 #sound-message {max-width:13rem;margin:.3rem 0 .5rem;font-size:.8rem;color:var(--dim);}
 #quality { flex-shrink: 0; pointer-events: auto; }
 #quality span { margin-left: .6rem; color: var(--dim); }
+#quality[data-mode="ultra"] span { color: var(--accent); }
 .fallback { position: absolute; top: 6rem; left: 7vw; width: min(26rem,85vw); background: #1a2335; padding: .7rem 1rem; z-index: 2; }
 
 .archive { color: var(--paper); background: #0c111a; border: 1px solid #6976897b; width: min(68rem, calc(100% - 3rem)); max-width: unset; max-height: min(88svh, 60rem); padding: 0; }
@@ -445,7 +446,7 @@ body[data-scene="map"] .destination { min-height: 38px; }
   .brief { bottom: 4.5rem; } .brief h2 { font-size: 2.1rem; } .timeline { top: 3.9rem; }
 }
 @media (max-width: 359px) {
-  #view-status, body[data-scene="home"] #quality-value { display: none; }
+  #view-status, body[data-scene="home"] #quality:not([data-mode="ultra"]) #quality-value { display: none; }
   .navigation { padding-inline: .7rem; gap: .45rem; }
   .navigation .wordmark { font-size: .9rem; }
   .navigation nav { gap: .4rem; }
