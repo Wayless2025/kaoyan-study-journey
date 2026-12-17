@@ -5,6 +5,8 @@ import { connectSoundtrack } from './soundtrack.js';
 import { connectObservations } from './observations.js';
 import { qualityMenu } from './quality-menu.js';
 import { Journal } from './journal.js';
+import { orbitStories } from './orbit-stories.js';
+import { showStory } from './story-reader.js';
 import { Timeline } from './timeline.js';
 
 const $=(id)=>document.getElementById(id);
@@ -142,7 +144,7 @@ function filterSpace() {
   const mapFilters=$('map-filters');
   if(mapFilters)mapFilters.hidden=mapMode!=='study';
   $('local-study').setAttribute('aria-pressed',String(visible && !map));
-  $('board-now').hidden=Boolean(cutoff) || !graphics || state!=='english' || !$('board-now').dataset.id;
+  $('orbit-stories').hidden=Boolean(cutoff) || !graphics || state!=='english';
   $('observed-orbits').hidden=Boolean(cutoff) || !graphics || !places.get(state)?.subject;
   updateMapCaption();
   journal.show(state,cutoff);
@@ -570,7 +572,32 @@ const passTime=new Intl.DateTimeFormat('zh-CN',{
   timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,
 });
 const passPanel=$('orbital-pass');
-const boardNow=$('board-now');
+let stories, passenger;
+const crafts=[...$('orbit-stories').querySelectorAll('[data-craft]')];
+function showMemory(id) {
+  showStory(archive,stories,id,updateCaptions);
+}
+function updateCaptions() {
+  const {day,pair}=stories;
+  if(day) {
+    $('station-day').textContent=day.date.slice(5).replace('-','.')+'　'+(day.log.poem || '航行日志');
+    $('station-count').textContent=[...day.counts,day.records.length ? day.records.length+' 条记录' : ''].filter(Boolean).join(' · ');
+  }
+  if(pair) {
+    $('hubble-year').textContent=pair.year+'阅读　'+pair.scope;
+    $('hubble-result').textContent='一刷 '+pair.a+'/'+pair.total+'　→　二刷 '+pair.b+'/'+pair.total;
+  }
+  const note=$('pass-story');
+  note.hidden=!passenger || !(passenger==='iss'?day:pair);
+  if(!note.hidden)note.textContent=(passenger==='iss' ? $('station-day').textContent :
+    $('hubble-year').textContent+'　'+$('hubble-result').textContent)+'　↗';
+}
+$('pass-story').onclick=()=>showMemory(passenger);
+for(const craft of crafts) {
+  const id=craft.dataset.craft;
+  craft.querySelector('.craft-story').onclick=()=>showMemory(id);
+  craft.querySelector('.craft-ride').onclick=()=>enterPass(id);
+}
 function enterPass(id) {
   if(!graphics?.board(id)) {
     renderObserved();
@@ -584,13 +611,13 @@ function enterPass(id) {
   $('destinations').open=false;
   $('sky').focus({preventScroll:true});
 }
-boardNow.onclick=()=>enterPass(boardNow.dataset.id);
 passPanel.onclick=event=>{
   const action=event.target.closest('[data-pass]')?.dataset.pass;
   if(action==='quiet')setQuietObservation(true);
   else if(action)graphics?.changePass(action);
 };
 function reportPass(data) {
+  if(passenger!==data?.id){passenger=data?.id;updateCaptions();}
   passPanel.hidden=!data;
   document.body.toggleAttribute('data-pass-view',Boolean(data));
   if(!data) {
@@ -618,10 +645,11 @@ function renderObserved() {
   const list=$('observed-list');
   list.replaceChildren();
   const options=graphics?.observedOptions(state) ?? [];
-  const ride=state==='english' && options.find(({id})=>id==='iss'||id==='hubble');
-  boardNow.hidden=!ride || Boolean(cutoff);
-  boardNow.dataset.id=ride?.id ?? '';
-  boardNow.textContent=ride ? '随'+ride.name+'飞行　↗' : '';
+  for(const craft of crafts) {
+    const id=craft.dataset.craft;
+    craft.hidden=!(id==='iss'?stories.day:stories.pair);
+    craft.querySelector('.craft-ride').hidden=!options.some(row=>row.id===id);
+  }
   $('pass-message').hidden=true;
   if(!options.length)list.append(el('p','正在读取或等待当前时刻的轨道数据。'));
   for(const {id,name} of options) {
@@ -732,6 +760,8 @@ async function run() {
   });
   const engine=import('./space/scene.js').catch(()=>null);
   store=await loading;
+  stories=orbitStories(store);
+  updateCaptions();
   byTarget=new Map(store.practices.filter(hasWaypoint).map((record)=>[workTarget(record.id),record]));
   archive=new Archive(store,{
     onVisibility(paused,detail){
@@ -776,7 +806,7 @@ async function run() {
     const {id}=locationTarget();
     const priority=subjectOrbits.get(byTarget.get(id)?.subject) ?? (places.has(id)||id==='map' ? id : 'home');
     graphics=module.startSpace({
-      canvas:$('sky'),labels,checkins:store.trail,records:store.practices,epoch:store.examDate,priority,onSelect:fly,
+      canvas:$('sky'),portraits:$('orbit-stories'),labels,checkins:store.trail,records:store.practices,epoch:store.examDate,priority,onSelect:fly,
       onHover:showHover,
       onMonths:months=>journal.project(months),
       onSolar(date,ultraviolet) {

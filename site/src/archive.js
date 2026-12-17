@@ -104,7 +104,7 @@ export class Archive {
 
   show(view='browse') {
     this.dialog.dataset.view=view;
-    this.nav.hidden=view==='work';
+    this.nav.hidden=view!=='browse';
     if(!this.dialog.open){
       this.dialog.showModal();
     }
@@ -124,14 +124,16 @@ export class Archive {
 
   openRecord(record, fromBrowse=false) {
     if(this.reader.dialog.open)this.reader.dialog.close();
-    if(fromBrowse && this.dialog.open && this.dialog.dataset.view==='browse') {
+    if(fromBrowse && this.dialog.open && this.dialog.dataset.view!=='work') {
       this.browseView={
         content:[...this.content.childNodes],scroll:this.dialog.scrollTop,focus:document.activeElement,
         heading:this.heading.textContent,subject:this.subject,tab:this.active,
+        view:this.dialog.dataset.view,type:document.getElementById('archive-type').textContent,
       };
     }
     this.show('work');
     this.back.hidden=!this.browseView;
+    this.back.textContent=this.browseView?.view==='story' ? '返回回顾' : '返回检索';
     this.chartObserver?.disconnect();
     this.subject=record.subject;
     this.heading.textContent=workTitle(record);
@@ -172,9 +174,9 @@ export class Archive {
     this.browseView=null;
     this.back.hidden=true;
     this.subject=view.subject;
-    this.show();
+    this.show(view.view);
     this.heading.textContent=view.heading;
-    document.getElementById('archive-type').textContent='任务档案';
+    document.getElementById('archive-type').textContent=view.type;
     for(const button of this.nav.children)button.setAttribute('aria-pressed',String(button.dataset.tab===view.tab));
     this.content.replaceChildren(...view.content);
     const chart=this.content.querySelector('.chart-canvas');

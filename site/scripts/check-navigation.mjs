@@ -161,3 +161,23 @@ close(pass.stamp,before+5);
 pass.seek('live',start+4);
 assert.equal(pass.step(1,end,false,false),false);
 console.log('核验随轨速度、日出前后遮挡、星历断点、回放暂停和轨段到期');
+
+const { readingPairs,learningDays }=await import('../src/orbit-stories.js');
+const pairs=readingPairs([
+  {round:'一刷',rows:[
+    {year:'2010年',cells:['—','—','—','—','10/20']},
+    {year:'2012年',cells:['—','—','—','—','11/20']},
+    {year:'2020年',cells:['3/5','3/5','5/5','5/5','16/20']},
+  ]},
+  {round:'二刷',rows:[
+    {year:'2012年',cells:['5/5','5/5','—','—','10/10']},
+    {year:'2020年',cells:['5/5','5/5','—','—','10/10']},
+    {year:'2010年',cells:['3/5','5/5','5/5','4/5','17/20']},
+  ]},
+]);
+assert.deepEqual(pairs.map(p=>[p.year,p.a,p.b,p.total]),[['2010年',10,17,20],['2020年',6,10,10]]);
+const [memory]=learningDays({logs:[{date:'2026-11-30'}],trail:[{date:'2026-11-30',counts:['0','—','—','150']}],
+  practices:[{date:'2026-11-30',examDate:'2026-11-29'},{date:'2026-11-30'}]});
+assert.deepEqual(memory.counts,['扇贝 0','墨墨政治 150']);
+assert.equal(memory.records.length,1);
+console.log('核验同一篇阅读对照、补录总数、打卡缺项与作答日优先');

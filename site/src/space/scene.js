@@ -8,6 +8,7 @@ import { textureSlot } from './texture-slot.js';
 import { Quality, useAntialias, softwareGPU } from './quality.js';
 import { createStudyMarkers } from './study-markers.js';
 import { createModelLoader } from './models.js';
+import { craftPortraits } from './portraits.js';
 import { createObservedOrbits } from './observed-orbits.js';
 import { createStarField } from './stars.js';
 import { createZodiacalSky } from './zodiacal.js';
@@ -63,13 +64,14 @@ function makeDistanceRings() {
   }));
 }
 
-export function startSpace({canvas, labels, checkins, records, epoch, priority, onSelect, onHover, onVantage, onMonths, onSolar, onReady, onQuality, onCruise, onLost, onSkyDate, onOrbitEnd, onObserved, onObservedClock, onPass, onRover}) {
+export function startSpace({canvas, portraits, labels, checkins, records, epoch, priority, onSelect, onHover, onVantage, onMonths, onSolar, onReady, onQuality, onCruise, onLost, onSkyDate, onOrbitEnd, onObserved, onObservedClock, onPass, onRover}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias:useAntialias(), powerPreference:'high-performance', alpha:false });
   } catch {
     return null;
   }
+  renderer.info.autoReset=false;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.16;
@@ -185,6 +187,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   distanceRings.visible=false;
   world.add(distanceRings);
   const observed=createObservedOrbits(world,planets.bodies,assets,schedule,planets.terrestrialFrame,models);
+  const exhibits=craftPortraits(portraits,observed,schedule);
   const guides=new Map();
   let guideEpoch=day;
   for (const {entry} of planets.bodies.values()) {
@@ -375,6 +378,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     width=Math.max(1,canvas.clientWidth);
     height=Math.max(1,canvas.clientHeight);
     renderer.setDrawingBufferSize(width,height,quality.ratio(width,height));
+    exhibits.measure();
     camera.aspect=width/height;
     positionAtlas(atlas,planets.bodies,camera.aspect,camera.fov,height);
     offsetX=offsetY=Infinity;
@@ -594,7 +598,10 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       vantageStamp=timestamp;
     }
     sunrise.update(camera,planets.bodies.get('english'),perspectiveFocus==='english' ? perspective : 0);
+    renderer.info.reset();
     renderer.render(world,camera);
+    if(active==='english'&&!pass&&!usesArchiveDate&&!archiveVisible&&!controller.flying)
+      exhibits.draw(renderer,height,motion.matches?0:time,quality.ultra || (!quality.software && !navigator.connection?.saveData));
     didRender=true;
     layoutLabels();
     if(hoverProbe && !drag && !controller.flying && timestamp-hoverTime>100) {
@@ -1103,7 +1110,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     dispose(){
       disposed=true; clearInterval(observationClock); cancelAnimationFrame(frame); if(precompile)cancelIdle(precompile);
       listener.abort();observer.disconnect();
-      trail.dispose();sunrise.dispose();stars.dispose();dust.dispose();observed.dispose();satellites.dispose();planets.dispose();models.dispose();assets.dispose();
+      trail.dispose();sunrise.dispose();stars.dispose();dust.dispose();exhibits.dispose();observed.dispose();satellites.dispose();planets.dispose();models.dispose();assets.dispose();
       roverSiteMarker.geometry.dispose();roverSiteMarker.material.dispose();
       world.traverse((object)=>{
         if(!object.isMesh && object.geometry){object.geometry.dispose();object.material?.map?.dispose();object.material?.dispose();}

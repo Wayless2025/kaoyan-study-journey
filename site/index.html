@@ -70,6 +70,7 @@
         <p id="pass-mode">地球近轨　/　模拟视角</p>
         <h2 id="pass-name"></h2>
         <p id="pass-position"></p>
+        <button id="pass-story" hidden type="button" class="quiet"></button>
       </div>
       <div class="pass-deck">
         <p id="pass-time"></p>
@@ -146,7 +147,24 @@
       <select id="score-series" aria-label="可比较的成绩系列" hidden></select>
       <p id="score-key" class="score-key" hidden></p>
     </div>
-    <button id="board-now" class="quiet" type="button" hidden></button>
+    <aside id="orbit-stories" aria-label="近地航天器与学习回顾" hidden>
+      <div class="craft" data-craft="iss">
+        <button class="craft-story" type="button" aria-haspopup="dialog">
+          <span class="craft-model" data-model="iss" aria-hidden="true"></span>
+          <span class="craft-copy"><strong>国际空间站<span>回到那一天</span></strong>
+            <span id="station-day"></span><span id="station-count"></span></span>
+        </button>
+        <button id="board-now" type="button" class="craft-ride" aria-label="随国际空间站飞行" hidden>随轨飞行 ↗</button>
+      </div>
+      <div class="craft" data-craft="hubble">
+        <button class="craft-story" type="button" aria-haspopup="dialog">
+          <span class="craft-model" data-model="hubble" aria-hidden="true"></span>
+          <span class="craft-copy"><strong>哈勃望远镜<span>再读同一张卷</span></strong>
+            <span id="hubble-year"></span><span id="hubble-result"></span></span>
+        </button>
+        <button id="board-hubble" type="button" class="craft-ride" aria-label="随哈勃空间望远镜飞行" hidden>随轨飞行 ↗</button>
+      </div>
+    </aside>
     <details id="observed-orbits" class="observed-orbits" hidden>
       <summary>观测天体</summary>
       <div id="observed-list"></div>

@@ -395,6 +395,10 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
   }
 
   return {entries,load,update,illuminate,
+    prepare(id) {
+      const item=entries.get(id);
+      if(item && !(item.retryAt>performance.now()))detail(item);
+    },
     series(id){return trajectories?.[id];},
     segmentEnd(id,stamp) {
       const series=trajectories?.[id];
