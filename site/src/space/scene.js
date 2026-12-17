@@ -1051,7 +1051,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
       if(options.physics) {
         if(active==='trail')report.trail={index:trail.selected,dots:trail.screen(),day:trail.day};
         report.observed=[...observed.entries].filter(([,item])=>item.group.visible).map(([id,item])=>({
-          id,name:item.info.name,distanceKm:item.distance,position:item.group.position.toArray(),
+          id,name:item.info.name,distanceKm:item.distance,position:item.group.position.toArray(),ndc:item.group.position.clone().project(camera).toArray(),
           officialModel:Boolean(item.model), atmosphere:Boolean(item.haze?.visible), sunVisible:item.solarVisibility,
         }));
         report.catalogueStars=stars.count();
@@ -1062,6 +1062,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
         const earth=planets.bodies.get('english');
         report.earthNightWidth=earth.globe.material.uniforms.night.value.image?.width ?? 0;
         report.cloudWidth=earth.globe.material.uniforms.cloud.value.image?.width ?? 0;
+        report.cloudProjection=earth.globe.material.uniforms.gridTransform.value.x ? 'mercator' : 'equirectangular';
         report.earthSphereSegments=earth.globe.geometry.parameters.widthSegments;
         report.atmosphereSteps=earth.atmosphere.material.defines.AIR_SAMPLES;
         report.earthTextureFiltering=earth.globe.material.uniforms.day.value.anisotropy;

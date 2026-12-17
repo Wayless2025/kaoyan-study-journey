@@ -83,7 +83,7 @@ export function createTextureCache(renderer) {
   const loader = new THREE.TextureLoader();
   const decoder=textureDecoder();
   const lifetime=new AbortController();
-  const largeMaps=new Set(['earth-detail','cities-8192','field-8192','earth-cloud-observed']);
+  const largeMaps=new Set(['earth-detail','cities-8192','field-8192','earth-cloud-observed','earth-cloud-grid']);
   async function read(name) {
     const url=`./assets/worlds/${name}.webp`;
     if(typeof createImageBitmap!=='function' || name==='earth-low')return loader.loadAsync(url);
@@ -217,13 +217,32 @@ const ringDepthShader = `
   }
 `;
 
+// Keep cloud shadows and all three atmospheric samples in the same
+// coordinate system. NOAA's native Mercator rows get denser near the poles.
+const cloudSampling=`
+  uniform sampler2D cloud;
+  uniform sampler2D referenceMask;
+  uniform vec4 gridTransform;
+  float cloudAt(vec2 uv,float bias) {
+    if(gridTransform.x==0.)return texture2D(cloud,uv,bias).r;
+    float lat=(uv.y-.5)*3.14159265;
+    float s=clamp(sin(lat),-.96,.96);
+    float mercator=.5*log((1.+s)/(1.-s));
+    vec2 grid=vec2(uv.x,mercator)*gridTransform.xz+gridTransform.yw;
+    vec2 sampleRG=texture2D(cloud,grid,bias).rg;
+    float fade=1.-smoothstep(1.134464,1.268854,abs(lat));
+    float substitute=texture2D(referenceMask,uv,bias).r;
+    return fade*sampleRG.r+(1.-fade*sampleRG.g)*substitute;
+  }
+`;
+
 const planetFragment = `
   uniform sampler2D day;
   uniform sampler2D normalMap;
   uniform sampler2D water;
   uniform sampler2D night;
   uniform float cityAtlas;
-  uniform sampler2D cloud;
+  ${cloudSampling}
   uniform sampler2D rings;
   uniform vec3 sun;
   uniform vec3 body;
@@ -307,7 +326,7 @@ const planetFragment = `
       float travel = -sunPath + sqrt(max(0.,sunPath*sunPath+cloudRadius*cloudRadius-dot(ground,ground)));
       vec3 cloudLocation = normalize(cloudFrame*(ground+travel*toSun));
       vec2 cloudUV = vec2(fract(atan(cloudLocation.z,-cloudLocation.x)/6.2831853),.5+asin(cloudLocation.y)/3.14159265);
-      cloudMask = texture2D(cloud, cloudUV).r;
+      cloudMask = cloudAt(cloudUV,0.);
       shadow *= 1. - .49 * smoothstep(.10,.84,cloudMask) * dawn;
       float neutral = dot(surface, vec3(.2126,.7152,.0722));
       surface = mix(surface,vec3(neutral),.11+.22*smoothness);
@@ -375,7 +394,7 @@ const planetFragment = `
 `;
 
 const cloudFragment = `
-  uniform sampler2D cloud;
+  ${cloudSampling}
   uniform vec3 sun;
   uniform vec3 body;
   uniform mat3 cloudFrame;
@@ -411,8 +430,8 @@ const cloudFragment = `
       float incidence=dot(n,toSun);
       float edge=clamp(-dot(n,ray),.11,1.);
       vec2 sampleUV=uvAt(n);
-      float coverage=texture2D(cloud,sampleUV).r;
-      float wide=texture2D(cloud,sampleUV,1.65).r;
+      float coverage=cloudAt(sampleUV,0.);
+      float wide=cloudAt(sampleUV,1.65);
       float mask=mix(coverage,wide,.19);
       float threshold=i==0?.31:i==1?.13:.04;
       float depth=(i==0?.48:i==1?.65:.67)*smoothstep(threshold,1.,mask);
@@ -423,7 +442,7 @@ const cloudFragment = `
       vec3 fromSun=earthTransmission(earthColumn(height,incidence));
       vec3 toCamera=earthTransmission(earthColumn(height,edge));
       vec3 raised=normalize(n+toSun*.0016/max(.17,abs(incidence)));
-      float shade=smoothstep(.30,.90,texture2D(cloud,uvAt(raised)).r);
+      float shade=smoothstep(.30,.90,cloudAt(uvAt(raised),0.));
       float occlusion=(1.-.28*(1.-transparency))*(1.-.31*shade);
       // Local contrast and soft self-shadow from the same coverage field.
       occlusion*=clamp(.80+.66*(coverage-wide)+.14*mask,.42,1.18);
@@ -848,7 +867,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         vertexShader: vertex, fragmentShader: planetFragment,
         uniforms:{
           day:{ value:black }, normalMap:{ value:flatNormal }, water:{ value:black }, night:{ value:black }, cityAtlas:{value:0},
-          cloud:{ value:black }, rings:{ value:clear }, sun:{ value:lightOrigin }, body:{ value:position },
+          cloud:{ value:black }, referenceMask:{value:black}, gridTransform:{value:new THREE.Vector4(0,0,0,0)}, rings:{ value:clear }, sun:{ value:lightOrigin }, body:{ value:position },
           ringAxis:{ value:pole }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 }, measuredTerrain:{value:0},
           airless:{value:map==='mercury' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0},
           sunlightGain,earthDepth,moonlight,
@@ -872,10 +891,10 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         group.add(atmosphere);
       }
       if (map === 'earth') {
-        const {satelliteShadow,casterCount,solarDisc,cloudFrame}=globeMaterial.uniforms;
+        const {satelliteShadow,casterCount,solarDisc,cloudFrame,cloud,gridTransform,referenceMask}=globeMaterial.uniforms;
         clouds = new THREE.Mesh(sphereGeometry,new THREE.ShaderMaterial({
           vertexShader:vertex, fragmentShader:cloudFragment, transparent:true, depthWrite:false,
-          uniforms:{ sun:{ value:lightOrigin }, body:{ value:position }, cloud:{ value:black },
+          uniforms:{ sun:{ value:lightOrigin }, body:{ value:position }, cloud,gridTransform,referenceMask,
             radius:globeMaterial.uniforms.radius,cloudFrame,satelliteShadow,casterCount,solarDisc,sunlightGain,earthDepth,moonlight },
         }));
         clouds.scale.setScalar(radius * 1.00265);
@@ -1003,13 +1022,18 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     cloudRequest ??= fetch('./assets/observation/earth-clouds.json',{signal:AbortSignal.timeout(7000)})
       .then(async response=>{
         if(!response.ok)throw Error('Cloud snapshot unavailable');
-        const {captured}=await response.json();
-        return {captured,expires:Date.parse(captured)+36*3600000};
+        const {captured,grid}=await response.json();
+        return {captured,grid,expires:Date.parse(captured)+36*3600000};
       }).catch(()=>{cloudRequest=undefined;});
     cloudRequest.then(metadata=>{
       if(!metadata || disposed || !(Date.now()<metadata.expires) || Date.now()<Date.parse(metadata.captured))return;
       const asset=earthWidth>=4096 ? 'earth-cloud-observed' : 'earth-cloud-medium';
-      cloudMap(asset,metadata).catch(()=>{});
+      const {grid}=metadata;
+      const fallback=()=>cloudMap(asset,{...metadata,grid:null}).catch(()=>{});
+      if(grid?.transform?.length===4 && grid.transform.every(Number.isFinite) &&
+        textures.supportsSize(Math.max(grid.width,grid.height))) {
+        cloudMap('earth-cloud-grid',metadata).catch(fallback);
+      } else fallback();
     });
   }
 
@@ -1062,8 +1086,10 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
       const now=Date.now();
       const snapshot=useRecentObservations && cloudSnapshot?.expires>now ? cloudSnapshot : null;
       const cloud=snapshot?.texture ?? referenceCloud;
-      earth.globe.material.uniforms.cloud.value=cloud;
-      earth.clouds.material.uniforms.cloud.value=cloud;
+      earthUniforms.cloud.value=cloud;
+      earthUniforms.referenceMask.value=referenceCloud;
+      if(snapshot?.grid)earthUniforms.gridTransform.value.fromArray(snapshot.grid.transform);
+      else earthUniforms.gridTransform.value.set(0,0,0,0);
       earth.cloudDate=snapshot?.captured ?? null;
       for (const body of bodies.values()) {
         const {entry,globe,position}=body;

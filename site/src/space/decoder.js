@@ -53,7 +53,7 @@ export function textureDecoder() {
         } catch {shutdown();return null;}
       }
       return new Promise(resolve=>{
-        const mono=name.startsWith('cities-') || name.startsWith('earth-cloud-');
+        const mono=name.startsWith('cities-') || name==='earth-cloud-observed';
         queue.push({name,blob,mono,resolve});
         next();
       });
