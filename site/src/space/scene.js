@@ -5,7 +5,7 @@ import { createTrail } from './trail.js';
 import { createSunrise } from './sunrise.js';
 import { Flight, pose } from './flight.js';
 import { textureSlot } from './texture-slot.js';
-import { Quality, useAntialias, softwareGPU } from './quality.js';
+import { frameMetrics, nativeRatio } from './quality.js';
 import { createStudyMarkers } from './study-markers.js';
 import { createModelLoader } from './models.js';
 import { craftPortraits } from './portraits.js';
@@ -64,10 +64,10 @@ function makeDistanceRings() {
   }));
 }
 
-export function startSpace({canvas, portraits, labels, checkins, records, epoch, priority, onSelect, onHover, onVantage, onMonths, onSolar, onReady, onQuality, onCruise, onLost, onSkyDate, onOrbitEnd, onObserved, onObservedClock, onPass, onRover}) {
+export function startSpace({canvas, portraits, labels, checkins, records, epoch, priority, onSelect, onHover, onVantage, onMonths, onSolar, onReady, onCruise, onLost, onSkyDate, onOrbitEnd, onObserved, onObservedClock, onPass, onRover}) {
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias:useAntialias(), powerPreference:'high-performance', alpha:false });
+    renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance', alpha:false });
   } catch {
     return null;
   }
@@ -92,7 +92,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
   const stars=createStarField(world,schedule);
   const sunrise=createSunrise(world);
   const dust=createZodiacalSky(world,renderer);
-  let skyLevel=0, texturesReady=false, textureMode;
+  let skyLevel=0;
   const selectSky=textureSlot(assets,true,(texture,level)=>{
     if(disposed)return;
     skyLevel=level;
@@ -104,15 +104,10 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
     selectSky(asset,level).catch(()=>{});
   }
 
-  function updateTextures() {
-    const key=quality.mode+quality.tier;
-    if(!texturesReady || key===textureMode)return;
-    textureMode=key;
-    const width=[8192,4096,2048,1024].find(w=>assets.supportsSize(w) && w<=[1024,2048,4096,8192][quality.tier]);
-    const day=quality.mode==='high' && assets.supportsSize(8192) ? 8192 : width;
-    planets.setEarthResolution(day,!navigator.connection?.saveData || quality.ultra);
-    if(width>1024)loadSky('field-'+width,quality.ultra?4:3);
-    else if(!quality.software || skyLevel)loadSky('sky-catalog-low',1);
+  function loadFullResolution() {
+    const width=[8192,4096,2048,1024].find(w=>assets.supportsSize(w));
+    planets.setEarthResolution(width);
+    if(width>1024)loadSky('field-'+width,4);
   }
   mood.material.color.set('#020306');
   const trail=createTrail(world,checkins,orbitDay(epoch),onMonths);
@@ -171,10 +166,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
   let offsetX=Infinity, offsetY=Infinity;
   const renderbufferLimit=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
   const maximumViewport=Array.from(gl.getParameter(gl.MAX_VIEWPORT_DIMS),(limit)=>Math.min(limit,renderbufferLimit));
-  const quality = new Quality(size,onQuality,softwareGPU.test(gpu),maximumViewport);
-  mobile.addEventListener('change',()=>{
-    if(quality.mode==='auto' && !quality.software)quality.setMode('auto');
-  },events);
+  const metrics=frameMetrics();
   const models=createModelLoader();
   const planets = createWorlds(world,assets,schedule,models,priority);
   planets.update(day,0,0);
@@ -207,6 +199,14 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
   const controller = new Flight(camera,desired('home'));
   const observer = new ResizeObserver(size);
   observer.observe(canvas);
+  // A monitor change can leave the layout viewport unchanged.
+  function watchDpr() {
+    matchMedia('(resolution: '+window.devicePixelRatio+'dppx)').addEventListener('change',()=>{
+      size();
+      watchDpr();
+    },{...events,once:true});
+  }
+  watchDpr();
   const idle = window.requestIdleCallback ?? ((callback) => setTimeout(callback, 150));
   const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
   let precompile;
@@ -377,15 +377,11 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
     if (disposed) return;
     width=Math.max(1,canvas.clientWidth);
     height=Math.max(1,canvas.clientHeight);
-    renderer.setDrawingBufferSize(width,height,quality.ratio(width,height));
+    renderer.setDrawingBufferSize(width,height,nativeRatio(window.devicePixelRatio,width,height,maximumViewport));
     exhibits.measure();
     camera.aspect=width/height;
     positionAtlas(atlas,planets.bodies,camera.aspect,camera.fov,height);
     offsetX=offsetY=Infinity;
-    planets.quality(quality.tier);
-    dust.setQuality(quality.ultra);
-    assets.setMaximumFiltering(quality.ultra);
-    updateTextures();
     schedule();
   }
 
@@ -433,7 +429,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
     const cruising=active==='home'&&cruise;
     if(cruising)cruisePhase=(cruisePhase+dt*.13)%(Math.PI*4);
     if (!motion.matches) time+=dt;
-    quality.record(milliseconds,!motion.matches||cruising);
+    metrics.record(milliseconds);
     if(orbitalPlaying) {
       orbitalDays=Math.min(365,orbitalDays+dt*7);
       if(orbitalDays===365) {orbitalPlaying=false;onOrbitEnd();}
@@ -504,7 +500,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
     const displayObservations=!archiveVisible&&atlasBlend<.15;
     const earthView=Boolean(pass)||(active==='home'&&!controller.flying);
     observed.update(stamp,day,nearby,(inSpace||earthView)&&displayObservations,scaleBlend>.95,tracked,
-      earthView?1:spacingBlend,groundTrack,quality.ultra,earthView);
+      earthView?1:spacingBlend,groundTrack,earthView);
     if(earthView) {
       const earth=planets.bodies.get('english');
       sunlight.position.copy(earth.lightOrigin).sub(earth.position).setLength(100000).add(earth.position);
@@ -545,7 +541,6 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
       camera.setViewOffset(width,height,width*offsetX,height*offsetY,width,height);
     }
     mood.position.copy(camera.position);
-    mood.visible = !quality.software || quality.tier > 0;
     const exposure=active==='map' ? ({exact:.68,study:1.09,cinema:1.18}[mapMode])
       : active==='exam' ? .23 : active==='home' ? .88 : mapMode==='cinema' ? .78 : .53;
     skyExposure=motion.matches ? exposure : THREE.MathUtils.lerp(skyExposure,exposure,1-Math.exp(-dt*4));
@@ -561,8 +556,8 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
     }
     const visibleStars=meteredStars(nearby);
     starExposure=motion.matches ? visibleStars : THREE.MathUtils.lerp(starExposure,visibleStars,1-Math.exp(-dt*2.6));
-    stars.update(day,solarObserver,renderer.getPixelRatio(),starExposure*(mapMode==='cinema' ? 1.16 : 1),quality.tier===0);
-    dust.update(solarObserver,camera.position,didRender && quality.tier>0 && (!quality.software || quality.ultra));
+    stars.update(day,solarObserver,renderer.getPixelRatio(),starExposure*(mapMode==='cinema' ? 1.16 : 1));
+    dust.update(solarObserver,camera.position,didRender);
     trail.update(THREE.MathUtils.smoothstep(trailBlend,.36,.91),camera,width,height,
       planets.bodies.get('english'),trailVisible&&!controller.flying);
     for (const [id,guide] of guides) {
@@ -601,7 +596,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
     renderer.info.reset();
     renderer.render(world,camera);
     if(active==='english'&&!pass&&!usesArchiveDate&&!archiveVisible&&!controller.flying)
-      exhibits.draw(renderer,height,motion.matches?0:time,quality.ultra || (!quality.software && !navigator.connection?.saveData));
+      exhibits.draw(renderer,height,motion.matches?0:time);
     didRender=true;
     layoutLabels();
     if(hoverProbe && !drag && !controller.flying && timestamp-hoverTime>100) {
@@ -790,8 +785,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
   document.addEventListener('visibilitychange',()=>{previous=0;schedule();},events);
   canvas.addEventListener('webglcontextlost',(event)=>{ event.preventDefault(); paused=true; onLost(); },events);
   size();
-  if (!quality.software) loadSky('sky-catalog-low',1);
-  onQuality(quality.mode,quality.tier);
+  loadSky('sky-catalog-low',1);
   onCruise(cruise);
   planets.initial.then(()=>{
     if(disposed)return;
@@ -812,8 +806,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
     precompile=idle(()=>{
       if (disposed) return;
       renderer.compileAsync(world,camera).catch(()=>{});
-      texturesReady=true;
-      updateTextures();
+      loadFullResolution();
       for(const id of ['politics','math','computing','exam']) planets.load(id);
 
     });
@@ -873,11 +866,11 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
     if(id==='map') ({yaw,pitch,distance}=overview[mapMode]);
     else ({yaw,pitch,zoom}=subjectViews.get(id) ?? initialOrbit(id));
     const planet=satellites.bodies.get(id)?.parent.entry.id ?? (id==='home' ? 'english' : id);
-    if(byPlanet.has(planet)) planets.load(planet,quality.tier>0);
+    if(byPlanet.has(planet)) planets.load(planet);
     if(id==='map'||id==='trail'){
       planets.load('exam');
-      planets.load('english',quality.tier>0);
-      if(!navigator.connection?.saveData && id==='map')planets.load('logs');
+      planets.load('english');
+      if(id==='map')planets.load('logs');
     }
     const resolve=()=>{
       arrived=id;
@@ -1038,19 +1031,8 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
     reset(){Object.assign(overview[mapMode],viewPresets[mapMode]);({yaw,pitch,distance}=overview[mapMode]);schedule();},
     pause(value){paused=value;previous=0;if(!value)schedule();},
     inspect(value){inspecting=value;schedule();},
-    setQuality(value){
-      texturesReady=true;
-      quality.setMode(value);
-      if(quality.ultra)for(const id of ['politics','math','computing','exam'])planets.load(id,true,true);
-    },
-    resolution() {
-      const {day,night}=planets.bodies.get('english').globe.material.uniforms;
-      return {width:gl.drawingBufferWidth,height:gl.drawingBufferHeight,
-        day:day.value.image?.width,night:night.value.image?.width,
-        sky:mood.visible ? mood.material.map?.image?.width : 0};
-    },
     stats(options={}){
-      const report={ ...quality.report(width,height), active, arrived, flying:controller.flying,
+      const report={ ...metrics.report(), mode:'ultra',tier:3,pixelRatio:renderer.getPixelRatio(), active, arrived, flying:controller.flying,
         position:camera.position.toArray(), rotation:camera.quaternion.toArray(), pixelWidth:canvas.width,pixelHeight:canvas.height,
         gpu, antialias:gl.getContextAttributes()?.antialias, satellites:satellites.bodies.size, visibleSatellites:satellites.count(),
         drawCalls:renderer.info.render.calls, renderResources:{...renderer.info.memory}, scaleBlend, atlasBlend, trailBlend, mapMode,
@@ -1077,7 +1059,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
         report.earthNightWidth=earth.globe.material.uniforms.night.value.image?.width ?? 0;
         report.cloudWidth=earth.globe.material.uniforms.cloud.value.image?.width ?? 0;
         report.earthSphereSegments=earth.globe.geometry.parameters.widthSegments;
-        report.earthAtmosphereDetail=earth.atmosphere.material.uniforms.detail.value;
+        report.atmosphereSteps=earth.atmosphere.material.defines.AIR_SAMPLES;
         report.earthTextureFiltering=earth.globe.material.uniforms.day.value.anisotropy;
         report.ringSegments=planets.bodies.get('computing').rings.ring.geometry.parameters.thetaSegments;
         report.drawingBuffer=[gl.drawingBufferWidth,gl.drawingBufferHeight];

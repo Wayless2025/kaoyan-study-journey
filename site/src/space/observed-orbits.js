@@ -260,7 +260,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     if(item.haze)item.haze.material.uniforms.solarVisibility.value=transmission;
   }
 
-  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing, showGround, ultra, fromEarth=false) {
+  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing, showGround, fromEarth=false) {
     const moonlight=planets.get('english').globe.material.uniforms.moonlight.value;
     moonlight.set(0,0,0);
     for(const item of entries.values()) {
@@ -271,7 +271,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       guide.visible=group.visible && parent===info.parent && tracked===info.id && !exact;
       if(!guide.visible)item.trailStep=null;
       if(!group.visible)continue;
-      if((ultra || tracked===info.id) && !(item.retryAt>performance.now()))detail(item);
+      if(!(item.retryAt>performance.now()))detail(item);
       if(info.texture && !item.texture) {
         item.texture=assets.get(info.texture).then((texture)=>{
           if(disposed)return;

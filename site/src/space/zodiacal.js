@@ -43,13 +43,13 @@ const fragmentShader=`
 `;
 
 export function createZodiacalSky(world,renderer) {
-  const target=new THREE.WebGLRenderTarget(160,80,{depthBuffer:false});
+  const target=new THREE.WebGLRenderTarget(640,320,{depthBuffer:false});
   target.texture.wrapS=THREE.RepeatWrapping;
   const observer=new THREE.Vector3();
   const tilt=THREE.MathUtils.degToRad(2.03),node=THREE.MathUtils.degToRad(77.7);
   const dustPole=new THREE.Vector3(Math.sin(node)*Math.sin(tilt),Math.cos(tilt),Math.cos(node)*Math.sin(tilt));
   const shader=new THREE.ShaderMaterial({
-    depthWrite:false,depthTest:false,uniforms:{observer:{value:observer},dustPole:{value:dustPole},samples:{value:20}},
+    depthWrite:false,depthTest:false,uniforms:{observer:{value:observer},dustPole:{value:dustPole},samples:{value:48}},
     vertexShader:'varying vec2 tex; void main(){tex=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader,
   });
   const scene=new THREE.Scene();
@@ -67,13 +67,6 @@ export function createZodiacalSky(world,renderer) {
   let cacheValid=false,updates=0;
 
   return {
-    setQuality(ultra) {
-      const width=ultra ? 640 : 160;
-      if (target.width===width) return;
-      target.setSize(width,width/2);
-      shader.uniforms.samples.value=ultra ? 48 : 20;
-      cacheValid=false;
-    },
     resolution:()=>target.width,
     update(position,eye,enabled) {
       dome.visible=enabled;

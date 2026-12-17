@@ -20,9 +20,9 @@ export function craftPortraits(root,observed,schedule) {
     slot.materials.clear();
     slot.holder.clear();
   }
-  function prepare(slot,detail) {
+  function prepare(slot) {
     const entry=observed.entries.get(slot.id);
-    if(detail)observed.prepare(slot.id);
+    observed.prepare(slot.id);
     const source=entry.model ?? entry.mesh;
     if(slot.current===source)return;
     release(slot);
@@ -52,7 +52,7 @@ export function craftPortraits(root,observed,schedule) {
   observer.observe(root);
   for(const {node} of slots)observer.observe(node);
   const savedViewport=new THREE.Vector4();
-  function draw(renderer,height,seconds,allowDetail) {
+  function draw(renderer,height,seconds) {
     if(dirty) {
       for(const slot of slots)slot.rect=slot.node.getBoundingClientRect();
       active=slots.some(slot=>slot.rect.width && slot.rect.height);
@@ -67,7 +67,7 @@ export function craftPortraits(root,observed,schedule) {
       for(const slot of slots) {
         const {left,bottom,width,height:h}=slot.rect;
         if(!width || !h)continue;
-        prepare(slot,allowDetail);
+        prepare(slot);
         for(const item of slots)item.holder.visible=item===slot;
         const angle=Math.sin(seconds*.22)*.42;
         if(slot.id==='iss')slot.holder.rotation.set(.25,1.18+angle*.62,.4,'ZXY');

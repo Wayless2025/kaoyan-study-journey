@@ -3,7 +3,6 @@ import { el, beijingDay, daysBetween, score } from './dom.js';
 import { hasWaypoint, learningRecord, matches, recordCounts, subjectOrbits, workDate, workTarget, workTitle } from './records.js';
 import { connectSoundtrack } from './soundtrack.js';
 import { connectObservations } from './observations.js';
-import { qualityMenu } from './quality-menu.js';
 import { Journal } from './journal.js';
 import { orbitStories } from './orbit-stories.js';
 import { showStory } from './story-reader.js';
@@ -44,7 +43,6 @@ let pendingAction;
 let orbitalPlaying=false;
 let orbitalDate='';
 let quietObservation=false;
-const rendering=qualityMenu($('quality'),$('quality-panel'),()=>graphics);
 connectSoundtrack();
 const liveObservations=connectObservations();
 
@@ -735,12 +733,10 @@ $('score-view').onclick=()=>{
 
 function showFallback(){
   if(!passPanel.hidden)reportPass(null);
-  rendering.close();
   if(quietObservation)setQuietObservation(false);
   $('fallback').hidden=false;
   $('sky').hidden=true;
   $('world-labels').hidden=true;
-  $('quality').hidden=true;
   $('cruise').hidden=true;
   $('hide-instruments').hidden=true;
   $('vantage').hidden=true;
@@ -825,7 +821,6 @@ async function run() {
         field.textContent=`${format(lat,'NS')}  ${format(lon,'EW')}  /  ${Math.round(height)} km`;
         field.title='模拟机位的星下点坐标与距参考球面高度，拖动地平线改变机位';
       },
-      onQuality:rendering.update,
       onCruise(value){
         const control=$('cruise');
         control.hidden=false;

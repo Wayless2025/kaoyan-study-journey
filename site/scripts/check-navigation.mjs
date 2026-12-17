@@ -112,7 +112,7 @@ downloads.get('high').resolve(4);
 await retry;
 assert.deepEqual(bindings,[1,4]);
 assert.deepEqual(released,['ultra','low']);
-console.log('核验画质连切、乱序加载、失败重试和旧纹理释放');
+console.log('核验纹理替换、乱序加载、失败重试和旧纹理释放');
 
 // A circular test orbit starts on the antisolar axis and crosses the limb.
 // This fixture lives only in the tests. The site uses published state vectors.
@@ -181,3 +181,13 @@ const [memory]=learningDays({logs:[{date:'2026-11-30'}],trail:[{date:'2026-11-30
 assert.deepEqual(memory.counts,['扇贝 0','墨墨政治 150']);
 assert.equal(memory.records.length,1);
 console.log('核验同一篇阅读对照、补录总数、打卡缺项与作答日优先');
+
+const {nativeRatio,frameMetrics}=await import('../src/space/quality.js');
+assert.equal(nativeRatio(3,390,844,[16384,16384]),3);
+assert.equal(nativeRatio(2,5000,3000,[8192,8192]),8192/5000);
+const metrics=frameMetrics();
+for(let i=0;i<500;i++)metrics.record(110);
+assert.equal(metrics.report().count,180);
+assert.equal(metrics.report().p95,110);
+assert.equal(nativeRatio(2,1280,720,[8192,8192]),2);
+console.log('核验原生像素比、WebGL 绘图区上限和独立帧计时');

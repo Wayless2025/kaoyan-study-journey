@@ -115,12 +115,12 @@ export function createStarField(world, redraw) {
       }).catch(()=>{});
   }
   return {load,count:()=>count,renderedCount:()=>geometry.drawRange.count,
-    update(day,position,ratio,exposure,low) {
+    update(day,position,ratio,exposure) {
       observer.set(position?.x??0,position?.y??0,position?.z??0).divideScalar(206264.806);
       material.uniforms.years.value=day/365.25+8.75;
       material.uniforms.pixelRatio.value=ratio;
       material.uniforms.exposure.value=exposure;
-      geometry.setDrawRange(0,low ? Math.min(2800,count) : count);
+      geometry.setDrawRange(0,count);
     },
     dispose(){disposed=true;world.remove(points);geometry.dispose();material.dispose();},
   };

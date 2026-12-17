@@ -74,29 +74,16 @@ flatNormal.needsUpdate = true;
 const clear = new THREE.DataTexture(new Uint8Array([0,0,0,0]),1,1);
 clear.needsUpdate = true;
 
-const geometry = new THREE.SphereGeometry(1, 72, 44);
-const front = new THREE.SphereGeometry(1, 96, 64);
+const geometry = new THREE.SphereGeometry(1,160,112);
 const small = new THREE.SphereGeometry(1, 36, 22);
 const oblate = geometry.clone().scale(1,.902,1);
-const smallOblate = small.clone().scale(1,.902,1);
 
 export function createTextureCache(renderer) {
   const loader = new THREE.TextureLoader();
   const textures = new Map();
-  const maximum = renderer.capabilities.getMaxAnisotropy();
-  let anisotropy = Math.min(8, maximum);
+  const anisotropy = renderer.capabilities.getMaxAnisotropy();
   return {
     supportsSize(size) { return renderer.capabilities.maxTextureSize>=size; },
-    setMaximumFiltering(enabled) {
-      const next=enabled ? maximum : Math.min(8,maximum);
-      if (anisotropy===next) return;
-      anisotropy=next;
-      for (const promise of textures.values()) promise.then((texture)=>{
-        if (texture.anisotropy===anisotropy) return;
-        texture.anisotropy=anisotropy;
-        texture.needsUpdate=true;
-      }).catch(()=>{});
-    },
     get(name, color = true) {
       if (!textures.has(name)) {
         const promise = loader.loadAsync(`./assets/worlds/${name}.webp`).then((texture) => {
@@ -212,7 +199,6 @@ const planetFragment = `
   uniform float hasRings;
   uniform mat3 cloudFrame;
   uniform vec3 moonlight;
-  uniform float economy;
   uniform vec3 baseTone;
   varying vec2 tex;
   varying vec3 point;
@@ -263,7 +249,7 @@ const planetFragment = `
     vec3 toEye = normalize(cameraPosition - point);
     vec3 n = baseNormal;
     float smoothness = 0.;
-    if(economy<.5 && (earth>.5 || measuredTerrain>.5)) {
+    if(earth>.5 || measuredTerrain>.5) {
       vec3 mapN = texture2D(normalMap, tex).rgb * 2. - 1.;
       if (length(mapN.xy) > .004) n = normalize(mix(n,bump(n,mapN),earth>.5 ? .21 : .94));
     }
@@ -278,12 +264,9 @@ const planetFragment = `
     float cloudMask = 0.;
     if (earth > .5) {
       vec3 ground = point-body;
-      float travel = 0.;
-      if(economy<.5) {
-        float sunPath = dot(ground,toSun);
-        float cloudRadius = radius*1.0026;
-        travel = -sunPath + sqrt(max(0.,sunPath*sunPath+cloudRadius*cloudRadius-dot(ground,ground)));
-      }
+      float sunPath = dot(ground,toSun);
+      float cloudRadius = radius*1.0026;
+      float travel = -sunPath + sqrt(max(0.,sunPath*sunPath+cloudRadius*cloudRadius-dot(ground,ground)));
       vec3 cloudLocation = normalize(cloudFrame*(ground+travel*toSun));
       vec2 cloudUV = vec2(fract(atan(cloudLocation.z,-cloudLocation.x)/6.2831853),.5+asin(cloudLocation.y)/3.14159265);
       cloudMask = texture2D(cloud, cloudUV).r;
@@ -303,11 +286,9 @@ const planetFragment = `
         float footprint=fwidth(across)*.55;
         if(travel>0.) {
           float direct=ringLight(across,incidence);
-          if(economy<.5) {
-            float penumbra=tan(solarDisc)*travel/(radius*max(.025,abs(incidence)));
-            float spread=max(footprint,penumbra);
-            direct=.5*direct+.25*(ringLight(across-spread,incidence)+ringLight(across+spread,incidence));
-          }
+          float penumbra=tan(solarDisc)*travel/(radius*max(.025,abs(incidence)));
+          float spread=max(footprint,penumbra);
+          direct=.5*direct+.25*(ringLight(across-spread,incidence)+ringLight(across+spread,incidence));
           shadow*=direct;
         }
       }
@@ -421,47 +402,12 @@ const cloudFragment = `
   }
 `;
 
-const earthEconomyFragment = `
-  uniform sampler2D day, water, night, cloud;
-  uniform float cityAtlas;
-  uniform vec3 sun, body, baseTone;
-  uniform float sunlightGain;
-  varying vec2 tex;
-  varying vec3 point, vNormal;
-  ${transitShader}
-  void main() {
-    vec3 n=normalize(vNormal);
-    vec3 toSun=normalize(sun-body);
-    vec3 toEye=normalize(cameraPosition-point);
-    float cosine=dot(n,toSun);
-    float sunlight=sunlightGain*openSun(point,toSun)*daylightOfDisc(cosine);
-    float cloudMask=texture2D(cloud,tex).r;
-    float cloudCover=smoothstep(.06,.91,cloudMask);
-    vec3 ground=texture2D(day,tex).rgb*baseTone;
-    float rim=1.-max(0.,dot(n,toEye));
-    ground*=vec3(1.-.08*rim,1.-.12*rim,1.-.2*rim);
-    float highlight=pow(max(0.,dot(n,normalize(toSun+toEye))),61.)*texture2D(water,tex).r*.062;
-    vec3 surface=ground*(.008+sunlight*(1.-.40*cloudCover)) + sunlight*highlight;
-    vec3 lights=texture2D(night,tex).rgb;
-    if(cityAtlas>.5)lights=vec3(1.,.49,.17)*pow(max(0.,lights.r-.087),2.);
-    else lights*=.31;
-    surface+=(lights+vec3(.004,.009,.021))*(1.-smoothstep(-.18,-.04,cosine));
-    vec3 white=mix(vec3(.99,.70,.54),vec3(.98,.99,1.),smoothstep(-.05,.23,cosine));
-    vec3 clouds=white*(.004+sunlight*.93);
-    gl_FragColor=vec4(mix(surface,clouds,cloudCover*.89),1.);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`;
-
 const atmosphereFragment = `
   uniform vec3 color;
   uniform vec3 body;
   uniform vec3 sun;
   uniform float radius;
   uniform float shell;
-  uniform float economy;
-  uniform float detail;
   uniform float terrestrial;
   uniform float martian;
   uniform vec3 axis;
@@ -499,14 +445,6 @@ const atmosphereFragment = `
     return night*falloff*(green*vec3(.010,.051,.028)+red*vec3(.0085,.0022,.0028));
   }
   void main() {
-    if(terrestrial>.5 && economy>.5) {
-      vec3 n=normalize(point-body);
-      float rim=1.-smoothstep(.0,.32,dot(n,normalize(cameraPosition-point)));
-      float light=smoothstep(-.17,.74,dot(n,normalize(sun-body)));
-      gl_FragColor=vec4(vec3(.24,.48,.83)*sunlightGain,rim*rim*light*.23);
-      #include <colorspace_fragment>
-      return;
-    }
     vec3 eye = cameraPosition - body;
     vec3 ray = normalize(point-cameraPosition);
     vec2 top = impact(eye,ray,terrestrial>.5 ? radius*1.021 : shell);
@@ -520,7 +458,7 @@ const atmosphereFragment = `
     float finish = ground.y >= ground.x && ground.x > start ? min(top.y,ground.x) : top.y;
     float path = max(0.,finish-start);
     vec3 direction = normalize(sun-body);
-    if(terrestrial > .5 && economy < .5) {
+    if(terrestrial > .5) {
       float phase = dot(ray,direction);
       float rayleigh = .05968 * (1.+phase*phase);
       const float g = .8;
@@ -529,7 +467,7 @@ const atmosphereFragment = `
       vec3 scatter = vec3(0.);
       vec3 optical = vec3(0.);
       float closest=clamp(-dot(eye,ray),start,finish);
-      float halfSteps = detail > .5 ? 12. : 4.;
+      const float halfSteps = 12.;
       for(int i=0;i<24;i++){
         float sampleIndex=float(i);
         if(sampleIndex>=2.*halfSteps) break;
@@ -554,7 +492,7 @@ const atmosphereFragment = `
       gl_FragColor = vec4(1.-exp(-scatter*4.3*sunlightGain)+twilight,.95);
     } else if(martian > .5) {
       float depth = 0.;
-      float steps = economy > .5 ? 3. : detail > .5 ? 24. : 8.;
+      const float steps = float(AIR_SAMPLES);
       float scaleHeight = radius*.0031;
       for(int i=0;i<24;i++){
         if(float(i)>=steps) break;
@@ -570,7 +508,7 @@ const atmosphereFragment = `
       gl_FragColor = vec4(dust*sunlightGain,(1.-exp(-.11*depth))*.73);
     } else {
     float lightDepth = 0.;
-    float steps = economy > .5 ? 1. : detail > .5 ? 18. : 6.;
+    const float steps = 18.;
     for(int i=0;i<18;i++){
       if(float(i)>=steps) break;
       vec3 samplePoint = eye + ray * (start + path * (float(i)+.5)/steps);
@@ -613,7 +551,7 @@ function ringGeometry(radius, segments) {
 }
 
 function ringsMesh(radius, axis, sunlightGain) {
-  const shape=ringGeometry(radius,160);
+  const shape=ringGeometry(radius,384);
   const material = new THREE.ShaderMaterial({
     vertexShader: vertex, side: THREE.DoubleSide, transparent: true, depthWrite: false,
     uniforms: { sun: { value: sunPosition }, body:{ value: new THREE.Vector3() }, radius:{ value: radius }, atlas:{ value: clear }, axis:{ value: axis }, solarDisc:{value:.00049}, sunlightGain },
@@ -667,7 +605,7 @@ function ringsMesh(radius, axis, sunlightGain) {
   orbit.rotation.z = -.28;
   orbit.rotation.x = .19;
   orbit.add(ring);
-  return { orbit, ring, baseGeometry:shape };
+  return { orbit, ring };
 }
 
 function starMaterial() {
@@ -851,7 +789,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     const sunlightGain={value:1};
     const moonlight={value:new THREE.Vector3()};
     const earthDepth={value:black};
-    const sphereGeometry = entry.rings ? oblate : entry.id === 'english' || sun ? front : marker ? small : geometry;
+    const sphereGeometry = entry.rings ? oblate : marker ? small : geometry;
     let globeMaterial, clouds, atmosphere, rings, station, corona;
 
     if (sun || marker) {
@@ -877,17 +815,17 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
           airless:{value:map==='mercury' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0},
           sunlightGain,earthDepth,moonlight,
           satelliteShadow:{value:Array.from({length:4},()=>new THREE.Vector4())},casterCount:{value:0},solarDisc:{value:.00465},
-          hasRings:{ value:entry.rings ? 1 : 0 }, cloudFrame:{ value:new THREE.Matrix3() }, economy:{ value:0 },
+          hasRings:{ value:entry.rings ? 1 : 0 }, cloudFrame:{ value:new THREE.Matrix3() },
           baseTone:{ value:new THREE.Color(map==='earth' ? '#dbeaff' : map==='mars' ? '#eee2d8' : '#fff9f2') },
         },
       });
       if (entry.atmosphere) {
         const shell = radius * (map==='earth' ? 1.054 : map==='mars' ? 1.025 : 1.018);
         atmosphere = new THREE.Mesh(sphereGeometry,new THREE.ShaderMaterial({
-          vertexShader:vertex, fragmentShader:atmosphereFragment,
+          vertexShader:vertex, fragmentShader:atmosphereFragment, defines:{AIR_SAMPLES:24},
           transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
           uniforms:{ sun:{ value:lightOrigin }, body:{ value:position }, radius:{ value:radius },
-            shell:{ value:shell }, color:{ value:new THREE.Color(entry.atmosphere) }, economy:{ value:0 }, detail:{ value:0 },
+            shell:{ value:shell }, color:{ value:new THREE.Color(entry.atmosphere) },
             axis:{value:pole},flattening:{value:entry.rings ? 1/.902-1 : 0},
             terrestrial:{value:map==='earth' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0}, sunlightGain,earthDepth },
         }));
@@ -958,7 +896,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     return Promise.allSettled([earthLayers,dayMap(dayNames[earthWidth]),night]);
   }
 
-  async function load(id, high = false, detail = false) {
+  async function load(id) {
     const body = bodies.get(id);
     if(id==='logs') {
       body.stationRequest ??= models.load('logs-relay').then((model)=>{
@@ -977,10 +915,8 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
       return body.stationRequest;
     }
     if(body?.entry.sun) {
-      if (detail || !navigator.connection?.saveData) {
-        prepareSolarLayer(body,'disc','solar-disc','sun-aia304');
-        prepareSolarLayer(body,'continuum','solar-photosphere','sun-hmi');
-      }
+      prepareSolarLayer(body,'disc','solar-disc','sun-aia304');
+      prepareSolarLayer(body,'continuum','solar-photosphere','sun-hmi');
       body.solarTexture ??= textures.get('sun-euv').then((texture)=>{
         body.globe.material.uniforms.atlas.value=texture;
         body.globe.material.uniforms.ready.value=1;
@@ -1006,29 +942,21 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
       }).catch(()=>{body.rings.profile=undefined;});
     }
     if(map==='earth')return loadEarth();
-    const level=high ? 2 : 1;
-    if ((body.level || 0) >= level) return body.rings?.profile;
-    const key = id + ':' + level;
-    if (pending.has(key)) return pending.get(key);
-    const loading = (async () => {
-      const { uniforms } = body.globe.material;
-      const day=await textures.get(high ? map : map+'-low');
-      if ((body.level || 0) <= level) {
-        uniforms.day.value = day;
-        body.level = level;
-      }
+    if(pending.has(id))return pending.get(id);
+    const loading=(async()=>{
+      const {uniforms}=body.globe.material;
+      uniforms.day.value=await textures.get(map);
       requestFrame();
-      if (body.rings) await body.rings.profile;
-      else if (map==='mars'&&high) {
+      if(body.rings)await body.rings.profile;
+      if(map==='mars') {
         uniforms.normalMap.value=await textures.get('mars-mola-normal',false);
         uniforms.measuredTerrain.value=1;
+        requestFrame();
       }
-      requestFrame();
-    })().catch(() => {}).finally(() => pending.delete(key));
-    pending.set(key,loading);
+    })().catch(()=>pending.delete(id));
+    pending.set(id,loading);
     return loading;
   }
-  let ultraSphere, ultraOblate;
   const atlasShift=new THREE.Vector3(), atlasTranslation=new THREE.Vector3();
   const initial = priority==='map' ? Promise.all(['english','politics','math','computing','exam'].map((id)=>load(id)))
     : load(priority==='home' ? 'english' : priority);
@@ -1080,9 +1008,9 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
   return {
     bodies,
     initial,
-    setEarthResolution(width,observed) {
+    setEarthResolution(width) {
       earthWidth=width;
-      if(observed)prepareObservedClouds();
+      prepareObservedClouds();
       return load('english');
     },
     terrestrialFrame(stamp,rotation) {
@@ -1184,48 +1112,12 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         } else group.scale.setScalar((presentation ? THREE.MathUtils.lerp(1,presentation.scale,blend) : 1)*chartVisibility);
       }
     },
-    quality(tier) {
-      const low=tier===0, ultra=tier===3;
-      if (ultra && !ultraSphere) {
-        ultraSphere=new THREE.SphereGeometry(1,160,112);
-        ultraOblate=ultraSphere.clone().scale(1,.902,1);
-      }
-      for (const value of bodies.values()) {
-        if(value.entry.marker) continue;
-        if (value.rings) {
-          value.globe.geometry=ultra ? ultraOblate : low ? smallOblate : oblate;
-          if (ultra) value.rings.detailGeometry ??= ringGeometry(value.entry.radius,384);
-          value.rings.ring.geometry=ultra ? value.rings.detailGeometry : value.rings.baseGeometry;
-        } else {
-          value.globe.geometry=ultra ? ultraSphere : low ? small : value.entry.id==='english' || value.entry.sun ? front : geometry;
-        }
-        if (value.globe.material.uniforms?.economy) value.globe.material.uniforms.economy.value = low ? 1 : 0;
-        if(value.clouds) {
-          const fragment=low ? earthEconomyFragment : planetFragment;
-          if(value.globe.material.fragmentShader!==fragment) {
-            value.globe.material.fragmentShader=fragment;
-            value.globe.material.needsUpdate=true;
-          }
-          value.clouds.geometry = value.globe.geometry;
-          value.clouds.visible = !low;
-        }
-        if(value.atmosphere) {
-          if(value.clouds)value.atmosphere.scale.setScalar(value.entry.radius*(low ? 1.021 : 1.054));
-          value.atmosphere.geometry = value.globe.geometry;
-          value.atmosphere.material.uniforms.economy.value = low ? 1 : 0;
-          value.atmosphere.material.uniforms.detail.value = ultra ? 1 : 0;
-        }
-      }
-    },
     dispose() {
       disposed=true;
       halo.dispose();
-      const geometries=new Set([geometry,front,small,oblate,smallOblate]);
-      if (ultraSphere) { geometries.add(ultraSphere); geometries.add(ultraOblate); }
+      const geometries=new Set([geometry,small,oblate]);
       const materials=new Set();
-      for (const { group,station,stationModel,rings } of bodies.values()) {
-        if (rings) geometries.add(rings.baseGeometry);
-        if (rings?.detailGeometry) geometries.add(rings.detailGeometry);
+      for (const { group,station,stationModel } of bodies.values()) {
         if(stationModel){stationModel.removeFromParent();releaseModel(stationModel);}
         station?.userData.texture?.dispose();
         group.traverse((object)=>{
