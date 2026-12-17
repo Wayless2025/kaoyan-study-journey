@@ -260,12 +260,14 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     if(item.haze)item.haze.material.uniforms.solarVisibility.value=transmission;
   }
 
-  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing, showGround, ultra) {
+  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing, showGround, ultra, fromEarth=false) {
+    const moonlight=planets.get('english').globe.material.uniforms.moonlight.value;
+    moonlight.set(0,0,0);
     for(const item of entries.values()) {
       const {info,group,guide,haze}=item;
       const body=planets.get(info.parent);
       const data=trajectories?.[info.id];
-      group.visible=visible && (parent===info.parent || parent==='map') && interpolateObserved(data,stamp,vector);
+      group.visible=visible && (!fromEarth || info.id==='moon') && (parent===info.parent || parent==='map') && interpolateObserved(data,stamp,vector);
       guide.visible=group.visible && parent===info.parent && tracked===info.id && !exact;
       if(!guide.visible)item.trailStep=null;
       if(!group.visible)continue;
@@ -280,6 +282,12 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       }
       item.distance=vector.length();
       satelliteLighting(item,body,vector);
+      if(info.id==='moon') {
+        const cosine=THREE.MathUtils.clamp(-vector.dot(sunRay)/(sunRay.length()*item.distance),-1,1);
+        const angle=Math.acos(cosine);
+        const phase=(Math.sin(angle)+(Math.PI-angle)*cosine)/Math.PI;
+        moonlight.copy(vector).setLength(phase*item.solarVisibility*(384400/item.distance)**2);
+      }
       toDisplay(body,vector,exact,physicalSpacing);
       group.position.copy(vector);
       if(info.artificial) {
@@ -290,7 +298,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       const radius=exact ? (info.radius??.045)*chartUnitsPerAU/astronomicalUnitKm :
         tracked===info.id ? info.artificial ? .34 : Math.max(.19,body.entry.radius*info.radius/physical.radiusKm) :
           info.artificial ? .095 : Math.max(.067,body.entry.radius*info.radius/physical.radiusKm*.79);
-      group.scale.setScalar(radius);
+      group.scale.setScalar(fromEarth ? body.entry.radius*info.radius/physical.radiusKm : radius);
       if(haze) {
         haze.visible=tracked===info.id && !exact;
         haze.material.uniforms.radius.value=radius;

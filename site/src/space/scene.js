@@ -497,8 +497,14 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     const targetSpacing=physicalSpacing && guides.has(active) && !archiveVisible ? 1 : 0;
     spacingBlend=motion.matches ? targetSpacing : THREE.MathUtils.lerp(spacingBlend,targetSpacing,1-Math.exp(-dt*4));
     if(Math.abs(spacingBlend-targetSpacing)<.002)spacingBlend=targetSpacing;
-    const displayObservations=!pass&&!archiveVisible&&atlasBlend<.15;
-    observed.update(stamp,day,nearby,inSpace&&displayObservations,scaleBlend>.95,tracked,spacingBlend,groundTrack,quality.ultra);
+    const displayObservations=!archiveVisible&&atlasBlend<.15;
+    const earthView=Boolean(pass)||(active==='home'&&!controller.flying);
+    observed.update(stamp,day,nearby,(inSpace||earthView)&&displayObservations,scaleBlend>.95,tracked,
+      earthView?1:spacingBlend,groundTrack,quality.ultra,earthView);
+    if(earthView) {
+      const earth=planets.bodies.get('english');
+      sunlight.position.copy(earth.lightOrigin).sub(earth.position).setLength(100000).add(earth.position);
+    } else sunlight.position.set(0,0,0);
     roverSiteMarker.visible=active==='politics' && roverActive && !archiveVisible;
     if(roverSiteMarker.visible) {
       const mars=planets.bodies.get('politics');
@@ -522,7 +528,11 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     snapNextFrame=false;
     if(!controller.flying){crossing=null;passShift=null;}
     const far=Math.max(700,Math.ceil((camera.position.length()+220)/128)*128);
-    if(far!==camera.far) {
+    // At ISS altitude the upper emitting layer can lie inside the usual
+    // near plane. Bring it in only for the low Earth camera.
+    const near=pass ? .004 : .065;
+    if(far!==camera.far || near!==camera.near) {
+      camera.near=near;
       camera.far=far;
       camera.updateProjectionMatrix();
     }
@@ -568,7 +578,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     for(const {entry,group,corona} of planets.bodies.values()) {
       const distantSun=entry.sun && perspectiveFocus==='english' && perspective>.62;
       const trailBody=entry.sun || (entry.id==='english'&&trail.count>0);
-      group.visible=(chartVisibility>.001 || trailBody)
+      group.visible=(!pass || entry.id==='english')&&(chartVisibility>.001 || trailBody)
         && !distantSun&&(entry.id==='english'||inSpace)&&(!entry.marker||active!=='map'||mapMode==='study');
       if(corona) {
         corona.visible=group.visible && scaleBlend<.65;
@@ -1066,6 +1076,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
         report.drawingBuffer=[gl.drawingBufferWidth,gl.drawingBufferHeight];
         report.starExposure=starExposure;
         report.zodiacalUpdates=dust.updates();
+        report.moonlight=earth.globe.material.uniforms.moonlight.value.toArray();
         report.earthCloudDate=planets.projectionDate('english');
         report.measuredEarthFrame=planets.bodies.get('english').measuredOrientation;
         report.ultraviolet=planets.bodies.get('exam').globe.material.uniforms.ultraviolet.value;

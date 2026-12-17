@@ -211,6 +211,7 @@ const planetFragment = `
   uniform float sunlightGain;
   uniform float hasRings;
   uniform mat3 cloudFrame;
+  uniform vec3 moonlight;
   uniform float economy;
   uniform vec3 baseTone;
   varying vec2 tex;
@@ -340,7 +341,11 @@ const planetFragment = `
         cities=vec3(1.,.49,.17)*(lights*lights*.95+haze*haze*.45);
       }
       cities*=1.-smoothstep(-.15,-.035,elevation);
-      vec3 ambient=vec3(.010,.021,.048)*(.35+surface*1.3);
+      // Exposure is lifted at night. Actual direction, illuminated phase,
+      // Earth shadow and inverse squared distance scale the reflected light.
+      float lunar=max(0.,dot(baseNormal,moonlight));
+      vec3 ambient=vec3(.016,.029,.057)*(.38+surface*1.45)
+        +lunar*vec3(.039,.068,.117)*(.36+surface*1.31);
       cities+=ambient*(1.-smoothstep(-.14,.02,elevation));
       outColor=(lit+surface*skylight+cities)*toCamera;
     }
@@ -355,6 +360,7 @@ const cloudFragment = `
   uniform vec3 sun;
   uniform vec3 body;
   uniform mat3 cloudFrame;
+  uniform vec3 moonlight;
   uniform float radius, sunlightGain;
   varying vec3 point;
   ${transitShader}
@@ -402,7 +408,8 @@ const cloudFragment = `
       float occlusion=(1.-.28*(1.-transparency))*(1.-.31*shade);
       // Local contrast and soft self-shadow from the same coverage field.
       occlusion*=clamp(.80+.66*(coverage-wide)+.14*mask,.42,1.18);
-      vec3 light=vec3(.025,.046,.082)*(.58+.42*mask)*occlusion+sunlightGain*openSun(body+location*radius,toSun)*direct*fromSun*occlusion;
+      vec3 indirect=vec3(.029,.050,.085)+vec3(.084,.115,.162)*max(0.,dot(n,moonlight));
+      vec3 light=indirect*(.58+.42*mask)*occlusion+sunlightGain*openSun(body+location*radius,toSun)*direct*fromSun*occlusion;
       scatter+=transparency*alpha*light*toCamera;
       transparency*=1.-alpha;
     }
@@ -475,6 +482,22 @@ const atmosphereFragment = `
     float split = sqrt(d);
     return vec2(-b-split,-b+split)/a;
   }
+  // Optical path through a spherical shell, normalised to its longest chord.
+  // Heights are in km. Foreground ground rays only cross the near side.
+  float band(float h,float lower,float upper) {
+    float halfPath=sqrt(max(0.,upper-h))-sqrt(max(0.,lower-h));
+    return halfPath*inversesqrt(upper-lower)*(.5+.5*smoothstep(1.,32.,h));
+  }
+  vec3 nightEmission(vec3 eye,vec3 ray,vec3 sunlight) {
+    float beam=dot(eye,ray);
+    float h=(length(cross(eye,ray))-1.)*6378.137;
+    vec3 tangent=normalize(eye-ray*beam+eye*.0001);
+    float night=1.-smoothstep(-.40,-.085,dot(tangent,sunlight));
+    float green=.28*band(h,81.,101.)+.46*band(h,85.,96.)+.26*band(h,88.,93.);
+    float red=.32*band(h,188.,326.)+.44*band(h,211.,300.)+.24*band(h,228.,277.);
+    float falloff=smoothstep(-240.,75.,h);
+    return night*falloff*(green*vec3(.010,.051,.028)+red*vec3(.0085,.0022,.0028));
+  }
   void main() {
     if(terrestrial>.5 && economy>.5) {
       vec3 n=normalize(point-body);
@@ -486,7 +509,12 @@ const atmosphereFragment = `
     }
     vec3 eye = cameraPosition - body;
     vec3 ray = normalize(point-cameraPosition);
-    vec2 top = impact(eye, ray, shell);
+    vec2 top = impact(eye,ray,terrestrial>.5 ? radius*1.021 : shell);
+    if(terrestrial>.5 && top.y<top.x){
+      gl_FragColor=vec4(nightEmission(eye/radius,ray,normalize(sun-body)),.95);
+      #include <colorspace_fragment>
+      return;
+    }
     vec2 ground = impact(eye, ray, radius);
     float start = max(0.,top.x);
     float finish = ground.y >= ground.x && ground.x > start ? min(top.y,ground.x) : top.y;
@@ -522,7 +550,7 @@ const atmosphereFragment = `
       }
       float grazing=length(cross(eye/radius,ray))-1.;
       float airglow=exp(-abs(grazing-.0137)*780.)*(1.-smoothstep(-.28,.04,dot(normalize(eye),direction)));
-      vec3 twilight=vec3(.002,.009,.015)*airglow;
+      vec3 twilight=vec3(.002,.009,.015)*airglow+nightEmission(eye/radius,ray,direction);
       gl_FragColor = vec4(1.-exp(-scatter*4.3*sunlightGain)+twilight,.95);
     } else if(martian > .5) {
       float depth = 0.;
@@ -821,6 +849,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     const pole = new THREE.Vector3(0,1,0);
     const lightOrigin=new THREE.Vector3();
     const sunlightGain={value:1};
+    const moonlight={value:new THREE.Vector3()};
     const earthDepth={value:black};
     const sphereGeometry = entry.rings ? oblate : entry.id === 'english' || sun ? front : marker ? small : geometry;
     let globeMaterial, clouds, atmosphere, rings, station, corona;
@@ -846,14 +875,14 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
           cloud:{ value:black }, rings:{ value:clear }, sun:{ value:lightOrigin }, body:{ value:position },
           ringAxis:{ value:pole }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 }, measuredTerrain:{value:0},
           airless:{value:map==='mercury' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0},
-          sunlightGain,earthDepth,
+          sunlightGain,earthDepth,moonlight,
           satelliteShadow:{value:Array.from({length:4},()=>new THREE.Vector4())},casterCount:{value:0},solarDisc:{value:.00465},
           hasRings:{ value:entry.rings ? 1 : 0 }, cloudFrame:{ value:new THREE.Matrix3() }, economy:{ value:0 },
           baseTone:{ value:new THREE.Color(map==='earth' ? '#dbeaff' : map==='mars' ? '#eee2d8' : '#fff9f2') },
         },
       });
       if (entry.atmosphere) {
-        const shell = radius * (map==='earth' ? 1.021 : map==='mars' ? 1.025 : 1.018);
+        const shell = radius * (map==='earth' ? 1.054 : map==='mars' ? 1.025 : 1.018);
         atmosphere = new THREE.Mesh(sphereGeometry,new THREE.ShaderMaterial({
           vertexShader:vertex, fragmentShader:atmosphereFragment,
           transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
@@ -871,7 +900,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         clouds = new THREE.Mesh(sphereGeometry,new THREE.ShaderMaterial({
           vertexShader:vertex, fragmentShader:cloudFragment, transparent:true, depthWrite:false,
           uniforms:{ sun:{ value:lightOrigin }, body:{ value:position }, cloud:{ value:black },
-            radius:globeMaterial.uniforms.radius,cloudFrame,satelliteShadow,casterCount,solarDisc,sunlightGain,earthDepth },
+            radius:globeMaterial.uniforms.radius,cloudFrame,satelliteShadow,casterCount,solarDisc,sunlightGain,earthDepth,moonlight },
         }));
         clouds.scale.setScalar(radius * 1.00265);
         clouds.renderOrder = 2;
@@ -1181,6 +1210,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
           value.clouds.visible = !low;
         }
         if(value.atmosphere) {
+          if(value.clouds)value.atmosphere.scale.setScalar(value.entry.radius*(low ? 1.021 : 1.054));
           value.atmosphere.geometry = value.globe.geometry;
           value.atmosphere.material.uniforms.economy.value = low ? 1 : 0;
           value.atmosphere.material.uniforms.detail.value = ultra ? 1 : 0;

@@ -11,9 +11,11 @@ from astropy.time import Time
 from astropy.utils import iers
 import numpy as np
 from sgp4.api import Satrec
+from sgp4.io import verify_checksum
 
 
 SOURCE = 'https://celestrak.org/NORAD/elements/gp.php?CATNR=20580&FORMAT=TLE'
+DEPLOYED = 'https://wayless2025.github.io/kaoyan-study-journey/assets/observation/orbits.json'
 INDEX = Path(__file__).resolve().parents[1]/'assets/observation/orbits.json'
 
 
@@ -32,25 +34,59 @@ def propagation(satellite, seconds):
                             inertial.velocity.d_xyz.to_value(units.km/units.s).T))
 
 
-def main():
-    with urlopen(SOURCE, timeout=20) as response:
-        lines = response.read().decode('ascii').strip().splitlines()
-    if len(lines)!=3 or not lines[1].startswith('1 20580') or not lines[2].startswith('2 20580'):
+def checked_elements(lines, now):
+    if (not isinstance(lines, list) or len(lines) != 2 or
+            not all(isinstance(line, str) and line.isascii() and len(line) == 69 and
+                    line.startswith(f'{n} 20580') and line[-1].isdigit()
+                    for n, line in enumerate(lines, 1))):
         raise ValueError('Missing Hubble GP element set')
-    satellite = Satrec.twoline2rv(lines[1], lines[2])
+    verify_checksum(*lines)
+    satellite = Satrec.twoline2rv(*lines)
     epoch = Time(satellite.jdsatepoch, satellite.jdsatepochF, format='jd', scale='utc')
-    instant = float(epoch.unix)
-    hours_old = (datetime.now(timezone.utc).timestamp()-instant)/3600
-    if not 0 <= hours_old < 48:
+    if not 0 <= now - float(epoch.unix) < 48*3600:
         raise ValueError(f'Hubble elements are not recent: {epoch.utc.isot}')
+    return satellite, epoch, lines
+
+
+def element_set(previous, now):
+    try:
+        with urlopen(SOURCE, timeout=20) as response:
+            lines = response.read(4096).decode('ascii').strip().splitlines()
+        return checked_elements(lines[-2:], now)
+    except (OSError, ValueError) as error:
+        print(f'HST live request failed: {error}', flush=True)
+
+    # A new Pages build starts with the Git snapshot, not the preceding
+    # deployment. Reuse only the validated GP lines and repropagate locally.
+    candidates = []
+    try:
+        with urlopen(DEPLOYED, timeout=12) as response:
+            cached = json.loads(response.read(4000000))['bodies']['hubble']
+        candidates.append(checked_elements(cached['tle'], now))
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        print(f'HST last deployment unavailable: {error}', flush=True)
+    try:
+        candidates.append(checked_elements(previous.get('tle'), now))
+    except (ValueError, TypeError):
+        pass
+    if not candidates:
+        raise ValueError('No valid GP epoch. Keep the existing bounded ephemeris.')
+    print('Using previously published elements within their original time window.', flush=True)
+    return max(candidates, key=lambda entry: float(entry[1].unix))
+
+
+def main():
+    bodies = json.loads(INDEX.read_text(encoding='utf-8'))
+    now = datetime.now(timezone.utc).timestamp()
+    satellite, epoch, lines = element_set(bodies['bodies'].get('hubble', {}), now)
+    instant = float(epoch.unix)
     step = 120
     begin = round(instant/step)*step-24*3600
     end = begin+72*3600
     seconds = np.arange(begin, end+1, step, dtype=np.float64)
     vectors = propagation(satellite, seconds)
-    bodies = json.loads(INDEX.read_text(encoding='utf-8'))
     bodies['bodies']['hubble']={
-        'frame': 'equatorial', 'epoch': epoch.utc.isot+'Z', 'source': SOURCE, 'tle': lines[1:],
+        'frame': 'equatorial', 'epoch': epoch.utc.isot+'Z', 'source': SOURCE, 'tle': lines,
         'rows': [[int(stamp), *np.round(row, 6).tolist()] for stamp, row in zip(seconds,vectors)],
     }
     draft = INDEX.with_suffix('.json.tmp')
