@@ -78,7 +78,7 @@ await Promise.all([
 ]);
 const {metafile}=await build({
   absWorkingDir: root,
-  entryPoints: ['src/app.js', 'src/forecast.js'],
+  entryPoints: ['src/app.js', 'src/forecast.js', 'src/texture-worker.js'],
   outdir: output,
   bundle: true,
   splitting: true,

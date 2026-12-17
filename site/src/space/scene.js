@@ -119,7 +119,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
   const listener = new AbortController();
   const events = {signal:listener.signal};
   let frame = 0, previous = 0, time = 0, width=1, height=1;
-  let didRender=false;
+  let didRender=false, warming=true;
   let active = 'home', arrived = 'home', paused = false, disposed = false, inspecting = false;
   let studyMarkers=false, usesArchiveDate=false, tracked=null;
   let observedReplay=null, replayLastReport=0;
@@ -199,14 +199,8 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
   const controller = new Flight(camera,desired('home'));
   const observer = new ResizeObserver(size);
   observer.observe(canvas);
-  // A monitor change can leave the layout viewport unchanged.
-  function watchDpr() {
-    matchMedia('(resolution: '+window.devicePixelRatio+'dppx)').addEventListener('change',()=>{
-      size();
-      watchDpr();
-    },{...events,once:true});
-  }
-  watchDpr();
+  // A switch between displays may leave the CSS viewport unchanged.
+  let layoutDpr;
   const idle = window.requestIdleCallback ?? ((callback) => setTimeout(callback, 150));
   const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
   let precompile;
@@ -377,7 +371,8 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
     if (disposed) return;
     width=Math.max(1,canvas.clientWidth);
     height=Math.max(1,canvas.clientHeight);
-    renderer.setDrawingBufferSize(width,height,nativeRatio(window.devicePixelRatio,width,height,maximumViewport));
+    layoutDpr=window.devicePixelRatio;
+    renderer.setDrawingBufferSize(width,height,nativeRatio(layoutDpr,width,height,maximumViewport));
     exhibits.measure();
     camera.aspect=width/height;
     positionAtlas(atlas,planets.bodies,camera.aspect,camera.fov,height);
@@ -423,6 +418,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
   function render(timestamp) {
     frame=0;
     if(disposed || document.hidden || paused) return;
+    if(layoutDpr!==window.devicePixelRatio)size();
     const milliseconds=previous ? timestamp-previous : 16.7;
     previous=timestamp;
     const dt=Math.min(.2,milliseconds/1000);
@@ -612,7 +608,7 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
   }
 
   function schedule() {
-    if (!frame && !disposed) frame=requestAnimationFrame(render);
+    if (!frame && !disposed && !warming) frame=requestAnimationFrame(render);
   }
 
   function hit(event) {
@@ -787,6 +783,10 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
   size();
   loadSky('sky-catalog-low',1);
   onCruise(cruise);
+  // Warm the first visible materials while the network and decoder work.
+  // A shader driver with no parallel extension still uses the regular path.
+  const warmup=Promise.resolve().then(()=>renderer.compileAsync(planets.bodies.get('english').group,camera,world)).catch(()=>{});
+  warmup.then(()=>{warming=false;schedule();});
   planets.initial.then(()=>{
     if(disposed)return;
     onReady();
@@ -803,15 +803,19 @@ export function startSpace({canvas, portraits, labels, checkins, records, epoch,
         onRover();
       }).catch(()=>{});
     stars.load();
+    loadFullResolution();
+    window.addEventListener('online',loadFullResolution,events);
     precompile=idle(()=>{
       if (disposed) return;
       renderer.compileAsync(world,camera).catch(()=>{});
-      loadFullResolution();
       for(const id of ['politics','math','computing','exam']) planets.load(id);
-
-    });
+    },{timeout:1400});
   });
-  const observationClock=setInterval(()=>{if(motion.matches && !usesArchiveDate)schedule();},2200);
+  const observationClock=setInterval(()=>{
+    if(document.hidden || disposed)return;
+    if(layoutDpr!==window.devicePixelRatio)size();
+    else if(motion.matches && !usesArchiveDate)schedule();
+  },2200);
 
   function resetObservedClock() {
     observedReplay=null;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds, tdbFromUtc, utcFromTdb } from './ephemeris.js';
 import { alignSphere, sampleEarthFrame } from './frames.js';
 import { releaseModel } from './models.js';
+import { textureDecoder } from './decoder.js';
 import { textureSlot } from './texture-slot.js';
 import { earthOptics } from './earth-optics.js';
 import referenceVectors from './ephemeris-vectors.json' with {type:'json'};
@@ -80,13 +81,48 @@ const oblate = geometry.clone().scale(1,.902,1);
 
 export function createTextureCache(renderer) {
   const loader = new THREE.TextureLoader();
+  const decoder=textureDecoder();
+  const lifetime=new AbortController();
+  const largeMaps=new Set(['earth-detail','cities-8192','field-8192','earth-cloud-observed']);
+  async function read(name) {
+    const url=`./assets/worlds/${name}.webp`;
+    if(typeof createImageBitmap!=='function' || name==='earth-low')return loader.loadAsync(url);
+    const {signal}=lifetime;
+    let blob;
+    for(let attempt=0;attempt<2;attempt++) {
+      try {
+        const response=await fetch(url,{signal,cache:attempt?'reload':'default'});
+        if(!response.ok)throw Error('Could not load '+name);
+        blob=await response.blob();
+        break;
+      } catch(error) {
+        if(signal.aborted || attempt || !largeMaps.has(name))throw error;
+        await new Promise(resolve=>setTimeout(resolve,850));
+      }
+    }
+    if(largeMaps.has(name)) {
+      const texture=await decoder.decode(name,blob);
+      if(texture)return texture;
+    }
+    try {
+      // Decode and orient asynchronously, keeping the WebGL upload cheap.
+      const image=await createImageBitmap(blob,{imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none'});
+      const texture=new THREE.Texture(image);
+      texture.flipY=false;
+      texture.needsUpdate=true;
+      texture.addEventListener('dispose',()=>image.close());
+      return texture;
+    } catch {
+      return loader.loadAsync(url);
+    }
+  }
   const textures = new Map();
   const anisotropy = renderer.capabilities.getMaxAnisotropy();
   return {
     supportsSize(size) { return renderer.capabilities.maxTextureSize>=size; },
     get(name, color = true) {
       if (!textures.has(name)) {
-        const promise = loader.loadAsync(`./assets/worlds/${name}.webp`).then((texture) => {
+        const promise = read(name).then(texture=>{
           texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
           texture.wrapS = THREE.RepeatWrapping;
           texture.anisotropy = anisotropy;
@@ -105,6 +141,8 @@ export function createTextureCache(renderer) {
       old?.then(texture=>texture.dispose()).catch(()=>{});
     },
     dispose() {
+      lifetime.abort();
+      decoder.dispose();
       for (const promise of textures.values()) promise.then((texture) => texture.dispose()).catch(() => {});
       textures.clear();
     },
