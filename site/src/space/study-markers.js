@@ -171,7 +171,7 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
       }
       dots.visible=count>0;
       dots.material.size=near || highlighted===id ? 3.7 : 2.65;
-      dots.material.opacity=.86*opacity;
+      dots.material.opacity=(near || highlighted===id ? .91 : .59)*opacity;
       dots.geometry.setDrawRange(0,count);
       if(count){
         dots.geometry.attributes.position.needsUpdate=true;
@@ -181,16 +181,16 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
       for(const [name,line] of lanes) {
         const prominent=atlasLanes.includes(name);
         const inspected=(highlighted===id&&prominent) || (hovered?.parent===parent&&hovered.record.orbitGroup===name);
-        const inAtlas=active==='map'&&atlasBlend>.15&&(inspected || series===name || (!parent.entry.rings&&prominent));
-        line.visible=(near || inAtlas) && show && visibleLanes.has(name);
+        const inAtlas=active==='map'&&atlasBlend>.15&&(inspected || series===name);
+        const emphasized=inspected || series===name || selected?.record.orbitGroup===name;
+        line.visible=((near&&emphasized) || inAtlas) && show && visibleLanes.has(name);
         if(!line.visible)continue;
         const {orbit,basis}=line.userData;
         line.position.copy(parent.position);
         line.scale.setScalar(spread);
         line.quaternion.copy(frame).multiply(rotation.setFromAxisAngle(spinAxis,orbit.nodeRate*time))
           .multiply(basis).multiply(rotation.setFromAxisAngle(spinAxis,orbit.apsisRate*time));
-        line.material.opacity=inAtlas ? (inspected || series===name ? .28 : .105)*atlasBlend
-          : series===name ? .31 : series ? .035 : .10;
+        line.material.opacity=inAtlas ? .24*atlasBlend : series===name ? .29 : .19;
       }
     }
   }

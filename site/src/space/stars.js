@@ -61,7 +61,7 @@ export function createStarField(world, redraw) {
         vec4 view=vec4(mat3(viewMatrix)*direction*318.,1.);
         gl_Position=projectionMatrix*view;
         float brightness=pow(10.,-.4*photometry.y);
-        gl_PointSize=max(1.,(1.38+3.2*pow(min(1.,brightness),.43))*pixelRatio);
+        gl_PointSize=max(1.,(1.97+6.3*pow(min(1.,brightness),.38))*pixelRatio);
         light=brightness;
         tint=chromaticity;
       }
@@ -75,9 +75,9 @@ export function createStarField(world, redraw) {
         float d=dot(p,p);
         if(d>.25)discard;
         float flux=pow(light,.38);
-        float core=exp(-18.*d);
-        float wings=exp(-7.*d)*smoothstep(.12,.70,flux)*.17;
-        float brightness=clamp(flux*2.72*(core+wings),0.,1.);
+        float core=exp(-23.*d);
+        float wings=exp(-10.*d)*smoothstep(.08,.60,flux)*.26;
+        float brightness=clamp(flux*3.1*(core+wings),0.,1.);
         gl_FragColor=vec4(mix(tint,vec3(1.),core*smoothstep(.26,.9,flux)*.5),brightness*exposure);
       }
     `,

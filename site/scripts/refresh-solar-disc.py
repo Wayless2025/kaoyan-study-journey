@@ -29,7 +29,7 @@ def capture(source_id, frame, metadata_path):
     if not timedelta(0) <= now-datetime.fromisoformat(captured) <= timedelta(hours=12):
         raise ValueError(f'No recent solar acquisition for source {source_id}')
     angular_radius = 3600*degrees(asin(695700000/float(metadata['dsun'])))
-    pixels, radius = 768, 332
+    pixels, radius = 1536, 664
     url = source('takeScreenshot', date=captured, layers=f'[{source_id},1,100]', imageScale=angular_radius/radius,
                  x0=0, y0=0, width=pixels, height=pixels, scale='false', watermark='false', display='true')
     with urlopen(url, timeout=30) as response:

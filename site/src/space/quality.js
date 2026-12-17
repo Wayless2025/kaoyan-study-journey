@@ -1,3 +1,21 @@
+export const softwareGPU=/swiftshader|llvmpipe|software|warp/i;
+
+// MSAA is immutable once a WebGL context is created. Probe on a one-pixel
+// canvas first so the software rasterizer avoids multisampling the star chart.
+export function useAntialias() {
+  if(navigator.connection?.saveData || window.devicePixelRatio>=1.75)return false;
+  const tiny=document.createElement('canvas');
+  tiny.width=tiny.height=1;
+  const gl=tiny.getContext('webgl2',{powerPreference:'high-performance'});
+  if(!gl)return false;
+  try {
+    const info=gl.getExtension('WEBGL_debug_renderer_info');
+    return Boolean(info) && !softwareGPU.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  } finally {
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}
+
 export class Quality {
   constructor(resize, onQuality, software, maximumViewport) {
     this.resize = resize;
@@ -9,6 +27,7 @@ export class Quality {
     this.tier = this.automaticTier();
     this.window = [];
     this.total = [];
+    this.warmup=0;
   }
 
   automaticTier() {
@@ -21,6 +40,7 @@ export class Quality {
     this.softwareRatio=.48;
     this.tier = ({ low: 0, high: 2, ultra: 3 })[mode] ?? this.automaticTier();
     this.window.length = 0;
+    this.warmup=0;
     this.resize();
     this.onQuality(this.mode,this.tier);
   }
@@ -41,7 +61,9 @@ export class Quality {
     this.total.push(milliseconds);
     if (this.total.length>360) this.total.shift();
     if (!active || this.mode!=='auto' || (!this.tier && (!this.software || this.softwareRatio<=.34))) return;
-    this.window.push(milliseconds);
+    // Texture uploads and first-time shader compilation are one-off costs.
+    if(this.warmup++<45)return;
+    this.window.push(Math.min(milliseconds,100));
     if (this.window.length<35) return;
     const mean = this.window.reduce((sum,value)=>sum+value,0) / this.window.length;
     this.window.length = 0;

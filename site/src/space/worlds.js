@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds, tdbFromUtc, utcFromTdb } from './ephemeris.js';
 import { alignSphere, sampleEarthFrame } from './frames.js';
 import { releaseModel } from './models.js';
+import { textureSlot } from './texture-slot.js';
 import { earthOptics } from './earth-optics.js';
-import referenceVectors from './ephemeris-vectors.json';
+import referenceVectors from './ephemeris-vectors.json' with {type:'json'};
 
 export const catalog = [
   { id:'english', name:'英语一', subject:'英语一', tag:'近地轨道', radius:3.25, map:'earth', atmosphere:'#70a2eb' },
@@ -111,6 +112,11 @@ export function createTextureCache(renderer) {
       }
       return textures.get(name);
     },
+    release(name) {
+      const old=textures.get(name);
+      textures.delete(name);
+      old?.then(texture=>texture.dispose()).catch(()=>{});
+    },
     dispose() {
       for (const promise of textures.values()) promise.then((texture) => texture.dispose()).catch(() => {});
       textures.clear();
@@ -191,6 +197,7 @@ const planetFragment = `
   uniform sampler2D normalMap;
   uniform sampler2D water;
   uniform sampler2D night;
+  uniform float cityAtlas;
   uniform sampler2D cloud;
   uniform sampler2D rings;
   uniform vec3 sun;
@@ -326,7 +333,15 @@ const planetFragment = `
       glint*=smoothness*shadow*sunlightGain*smoothstep(0.,.038,elevation);
       vec3 skylight=vec3(.042,.060,.094)*smoothstep(-.14,.50,elevation)*(.72+.28*shadow);
       vec3 lit=(surface*daylight*sunlightGain*shadow+glint)*fromSun;
-      vec3 cities=texture2D(night,tex).rgb*(1.-smoothstep(-.15,-.035,elevation))*.35;
+      vec3 cities=texture2D(night,tex).rgb*.35;
+      if(cityAtlas>.5){
+        float lights=max(0.,texture2D(night,tex).r-.087);
+        float haze=max(0.,texture2D(night,tex,2.25).r-.08);
+        cities=vec3(1.,.49,.17)*(lights*lights*.95+haze*haze*.45);
+      }
+      cities*=1.-smoothstep(-.15,-.035,elevation);
+      vec3 ambient=vec3(.010,.021,.048)*(.35+surface*1.3);
+      cities+=ambient*(1.-smoothstep(-.14,.02,elevation));
       outColor=(lit+surface*skylight+cities)*toCamera;
     }
     gl_FragColor = vec4(outColor, 1.);
@@ -370,9 +385,13 @@ const cloudFragment = `
       vec3 n=location/shell;
       float incidence=dot(n,toSun);
       float edge=clamp(-dot(n,ray),.11,1.);
-      float mask=texture2D(cloud,uvAt(n)).r;
+      vec2 sampleUV=uvAt(n);
+      float coverage=texture2D(cloud,sampleUV).r;
+      float wide=texture2D(cloud,sampleUV,1.65).r;
+      float mask=mix(coverage,wide,.19);
       float threshold=i==0?.31:i==1?.13:.04;
-      float depth=(i==0?.58:i==1?.88:.92)*smoothstep(threshold,.93,mask);
+      float depth=(i==0?.48:i==1?.65:.67)*smoothstep(threshold,1.,mask);
+      depth*=.69+.31*mask;
       float alpha=1.-exp(-depth*inversesqrt(edge));
       float lit=smoothstep(-.00465,.00465,incidence-earthHorizon(height));
       float direct=.93*daylightOfDisc(incidence)+.067*lit*(.35+.65*forward);
@@ -380,8 +399,10 @@ const cloudFragment = `
       vec3 toCamera=earthTransmission(earthColumn(height,edge));
       vec3 raised=normalize(n+toSun*.0016/max(.17,abs(incidence)));
       float shade=smoothstep(.30,.90,texture2D(cloud,uvAt(raised)).r);
-      float occlusion=(1.-.37*(1.-transparency))*(1.-.27*shade);
-      vec3 light=vec3(.003,.004,.009)+sunlightGain*openSun(body+location*radius,toSun)*direct*fromSun*occlusion;
+      float occlusion=(1.-.28*(1.-transparency))*(1.-.31*shade);
+      // Local contrast and soft self-shadow from the same coverage field.
+      occlusion*=clamp(.80+.66*(coverage-wide)+.14*mask,.42,1.18);
+      vec3 light=vec3(.025,.046,.082)*(.58+.42*mask)*occlusion+sunlightGain*openSun(body+location*radius,toSun)*direct*fromSun*occlusion;
       scatter+=transparency*alpha*light*toCamera;
       transparency*=1.-alpha;
     }
@@ -395,6 +416,7 @@ const cloudFragment = `
 
 const earthEconomyFragment = `
   uniform sampler2D day, water, night, cloud;
+  uniform float cityAtlas;
   uniform vec3 sun, body, baseTone;
   uniform float sunlightGain;
   varying vec2 tex;
@@ -413,7 +435,10 @@ const earthEconomyFragment = `
     ground*=vec3(1.-.08*rim,1.-.12*rim,1.-.2*rim);
     float highlight=pow(max(0.,dot(n,normalize(toSun+toEye))),61.)*texture2D(water,tex).r*.062;
     vec3 surface=ground*(.008+sunlight*(1.-.40*cloudCover)) + sunlight*highlight;
-    surface+=.31*texture2D(night,tex).rgb*(1.-smoothstep(-.18,-.04,cosine));
+    vec3 lights=texture2D(night,tex).rgb;
+    if(cityAtlas>.5)lights=vec3(1.,.49,.17)*pow(max(0.,lights.r-.087),2.);
+    else lights*=.31;
+    surface+=(lights+vec3(.004,.009,.021))*(1.-smoothstep(-.18,-.04,cosine));
     vec3 white=mix(vec3(.99,.70,.54),vec3(.98,.99,1.),smoothstep(-.05,.23,cosine));
     vec3 clouds=white*(.004+sunlight*.93);
     gl_FragColor=vec4(mix(surface,clouds,cloudCover*.89),1.);
@@ -495,7 +520,10 @@ const atmosphereFragment = `
         vec3 thickness=optical-local*.5+earthColumn(altitude,mu);
         scatter+=exposed*earthTransmission(thickness)*(earthRayleigh*local.x*rayleigh+earthAerosol*local.y*mie);
       }
-      gl_FragColor = vec4(1.-exp(-scatter*2.9*sunlightGain),.92);
+      float grazing=length(cross(eye/radius,ray))-1.;
+      float airglow=exp(-abs(grazing-.0137)*780.)*(1.-smoothstep(-.28,.04,dot(normalize(eye),direction)));
+      vec3 twilight=vec3(.002,.009,.015)*airglow;
+      gl_FragColor = vec4(1.-exp(-scatter*4.3*sunlightGain)+twilight,.95);
     } else if(martian > .5) {
       float depth = 0.;
       float steps = economy > .5 ? 3. : detail > .5 ? 24. : 8.;
@@ -617,7 +645,7 @@ function ringsMesh(radius, axis, sunlightGain) {
 function starMaterial() {
   return new THREE.ShaderMaterial({
     vertexShader:vertex,
-    uniforms:{atlas:{value:black},clock:{value:0},elapsedDays:{value:0},ready:{value:0},
+    uniforms:{atlas:{value:black},ultraviolet:{value:0},elapsedDays:{value:0},ready:{value:0},
       disc:{value:black},discReady:{value:0},discRadius:{value:0},discDays:{value:0},
       discView:{value:new THREE.Vector3()},discRight:{value:new THREE.Vector3()},discUp:{value:new THREE.Vector3()},
       continuum:{value:black},continuumReady:{value:0},continuumRadius:{value:0},continuumDays:{value:0},
@@ -627,7 +655,7 @@ function starMaterial() {
       varying vec3 point;
       varying vec3 vNormal;
       uniform sampler2D atlas;
-      uniform float clock;
+      uniform float ultraviolet;
       uniform float elapsedDays;
       uniform float ready;
       uniform sampler2D disc;
@@ -643,13 +671,9 @@ function starMaterial() {
         // Sidereal photospheric rate, with the rigid IAU rotation already applied by the mesh.
         float speed = 14.713-height2*(2.396+1.787*height2);
         float longitude = tex.x-(speed-14.18440)*elapsedDays/360.;
-        float azimuth = 6.2831853*longitude;
         float width = cos(latitude);
-        vec3 sphere = vec3(cos(azimuth)*width,height,sin(azimuth)*width);
-        vec2 drift = vec2(sin(dot(sphere,vec3(14.,13.,17.))+clock*.49),
-                         cos(dot(sphere,vec3(18.,23.,16.))-clock*.36))*.0015*width;
-        vec3 surface = texture2D(atlas,vec2(longitude,tex.y)+drift).rgb;
-        float activity = .18*surface.r+.72*surface.g+.10*surface.b;
+        vec3 surface = texture2D(atlas,vec2(longitude,tex.y)).rgb;
+        float activity=dot(surface,vec3(.24,.73,.03));
         if(discReady>.5) {
           float angle=6.2831853*(tex.x-(speed-14.18440)*discDays/360.);
           vec3 local=vec3(-cos(angle)*width,height,sin(angle)*width);
@@ -661,7 +685,7 @@ function starMaterial() {
         }
         float view = max(0.,dot(normalize(cameraPosition-point),normalize(vNormal)));
         float limb=.30+.70*pow(view,.76);
-        float emission=limb*(.82+.26*activity*ready);
+        float emission=limb*(.67+.61*activity*ready);
         if(continuumReady>.5) {
           float phi=6.2831853*(tex.x-(speed-14.18440)*continuumDays/360.);
           vec3 local=vec3(-cos(phi)*width,height,sin(phi)*width);
@@ -669,12 +693,17 @@ function starMaterial() {
           if(facing>.26) {
             vec2 projected=.5+continuumRadius*vec2(dot(local,continuumRight),dot(local,continuumUp));
             float measurement=texture2D(continuum,projected).r;
-            float measured=(.11+.94*pow(measurement,1.5))*limb/(.42+.58*pow(facing,.70));
+            float measured=(.035+.86*pow(measurement,2.3))*limb/(.24+.76*pow(facing,.70));
             emission=mix(emission,measured,smoothstep(.26,.50,facing));
           }
         }
         vec3 spectrum=mix(vec3(1.,.60,.34),vec3(1.,.88,.73),smoothstep(.02,.8,view));
-        gl_FragColor=vec4(1.62*spectrum*emission,1.);
+        // AIA intensity is false-coloured, not a measurement of visible light.
+        float activeRegion=clamp((activity-.065)*1.48,0.,1.);
+        vec3 extreme=vec3(.22+.97*activeRegion,.023+.24*activeRegion*activeRegion,.006);
+        extreme+=vec3(1.35,.87,.26)*pow(activeRegion,4.);
+        extreme*=.75+.25*limb;
+        gl_FragColor=vec4(mix(spectrum*emission,extreme,ultraviolet),1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -696,7 +725,10 @@ function solarCorona(radius,pole,body) {
         vec3 observer=cameraPosition-body;
         vec3 closest=observer-ray*dot(ray,observer);
         float r=length(closest)/radius;
-        if(r>.999 && r<2.85) {
+        // The opaque photosphere handles occultation in the depth buffer.
+        // Include a pixel of overlap at the limb, even for tiny distant discs.
+        if(r>max(.84,1.-1.25*fwidth(r)-.006) && r<4.15) {
+          r=max(r,1.);
           vec3 direction=normalize(closest);
           vec3 basis=normalize(cross(pole,vec3(.0,.0,1.)));
           float longitude=atan(dot(direction,cross(pole,basis)),dot(direction,basis));
@@ -704,17 +736,18 @@ function solarCorona(radius,pole,body) {
           // Synthetic streamers in the solar frame, with a steep radial falloff.
           float warp=latitude-.17*sin(2.*longitude+.52)-.11*cos(3.*longitude-1.14);
           float streams=exp(-11.*warp*warp)*( .32+.68*pow(.5+.5*cos(5.*longitude+.39),5.));
-          float threads=.68+.25*sin(86.*longitude+19.*latitude)+.07*cos(139.*longitude);
-          float density=.079*pow(r,-12.)+.27*pow(r,-4.7)*streams*threads;
-          float envelope=smoothstep(.999,1.017,r)*(1.-smoothstep(2.19,2.85,r));
-          vec3 color=mix(vec3(.72,.83,1.),vec3(1.,.84,.69),exp(-3.2*(r-1.)));
+          float resolved=1.-smoothstep(.012,.053,fwidth(longitude));
+          float threads=.73+resolved*(.20*sin(86.*longitude+19.*latitude)+.07*cos(139.*longitude));
+          float density=.31*pow(r,-8.)+.085*pow(r,-1.98)+.6*pow(r,-3.9)*streams*threads;
+          float envelope=1.-smoothstep(2.20,4.15,r);
+          vec3 color=mix(vec3(.65,.74,.89),vec3(1.,.75,.49),exp(-1.5*(r-1.)));
           gl_FragColor=vec4(color,exposure*density*envelope);
         } else discard;
       }
     `,
   });
   const mesh=new THREE.Mesh(small,material);
-  mesh.scale.setScalar(radius*2.92);
+  mesh.scale.setScalar(radius*4.18);
   mesh.renderOrder=4;
   return mesh;
 }
@@ -809,7 +842,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
       globeMaterial = new THREE.ShaderMaterial({
         vertexShader: vertex, fragmentShader: planetFragment,
         uniforms:{
-          day:{ value:black }, normalMap:{ value:flatNormal }, water:{ value:black }, night:{ value:black },
+          day:{ value:black }, normalMap:{ value:flatNormal }, water:{ value:black }, night:{ value:black }, cityAtlas:{value:0},
           cloud:{ value:black }, rings:{ value:clear }, sun:{ value:lightOrigin }, body:{ value:position },
           ringAxis:{ value:pole }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 }, measuredTerrain:{value:0},
           airless:{value:map==='mercury' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0},
@@ -863,6 +896,39 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     bodies.set(entry.id,{ entry, position, group, globe, clouds, atmosphere, rings, pole, lightOrigin, station, corona });
   }
 
+  const earthUniforms=bodies.get('english').globe.material.uniforms;
+  let earthWidth=1024;
+  const dayMap=textureSlot(textures,true,texture=>{
+    earthUniforms.day.value=texture;
+    requestFrame();
+  });
+  const nightMap=textureSlot(textures,name=>name==='earth-night',(texture,width)=>{
+    earthUniforms.cityAtlas.value=width;
+    earthUniforms.night.value=texture;
+    requestFrame();
+  });
+  const cloudMap=textureSlot(textures,false,(texture,metadata)=>{
+    cloudSnapshot={...metadata,texture};
+    requestFrame();
+  });
+  const dayNames={1024:'earth-low',2048:'earth-medium',4096:'earth-high',8192:'earth-detail'};
+
+  function loadEarth() {
+    if(!earthLayers) {
+      const layers=[['earth-normal','normalMap'],['earth-water','water'],['cloud','cloud'],['earth-optical-depth','earthDepth']];
+      earthLayers=Promise.allSettled(layers.map(async ([asset,uniform])=>{
+        const texture=await textures.get(asset,false);
+        if(uniform==='cloud')referenceCloud=texture;
+        else earthUniforms[uniform].value=texture;
+        requestFrame();
+      })).then(result=>{
+        if(result.some(layer=>layer.status==='rejected'))earthLayers=undefined;
+      });
+    }
+    const night=earthWidth===1024 ? nightMap('earth-night',0) : nightMap('cities-'+earthWidth,earthWidth);
+    return Promise.allSettled([earthLayers,dayMap(dayNames[earthWidth]),night]);
+  }
+
   async function load(id, high = false, detail = false) {
     const body = bodies.get(id);
     if(id==='logs') {
@@ -910,35 +976,20 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         requestFrame();
       }).catch(()=>{body.rings.profile=undefined;});
     }
-    const level = map==='earth' && detail && textures.supportsSize(8192) ? 3 : high ? 2 : 1;
+    if(map==='earth')return loadEarth();
+    const level=high ? 2 : 1;
     if ((body.level || 0) >= level) return body.rings?.profile;
     const key = id + ':' + level;
     if (pending.has(key)) return pending.get(key);
     const loading = (async () => {
       const { uniforms } = body.globe.material;
-      const asset=level===3 ? 'earth-detail' : level===2 ? (map==='earth' ? 'earth-high' : map) : map+'-low';
-      const dayside=textures.get(asset);
-      if(map==='earth' && !earthLayers) {
-        const layers=[['earth-normal','normalMap',false],['earth-water','water',false],['earth-night','night',true],
-          ['cloud','cloud',false],['earth-optical-depth','earthDepth',false]];
-        earthLayers=Promise.allSettled(layers.map(async ([asset,uniform,isColor])=>{
-          const texture=await textures.get(asset,isColor);
-          if(uniform==='cloud')referenceCloud=texture;
-          else uniforms[uniform].value=texture;
-          requestFrame();
-        }));
-      }
-      const requestedEarthLayers=earthLayers;
-      const day = await dayside;
+      const day=await textures.get(high ? map : map+'-low');
       if ((body.level || 0) <= level) {
         uniforms.day.value = day;
         body.level = level;
       }
       requestFrame();
-      if (map === 'earth') {
-        const layers=await requestedEarthLayers;
-        if(earthLayers===requestedEarthLayers && layers.some(({status})=>status==='rejected')) earthLayers=undefined;
-      } else if (body.rings) await body.rings.profile;
+      if (body.rings) await body.rings.profile;
       else if (map==='mars'&&high) {
         uniforms.normalMap.value=await textures.get('mars-mola-normal',false);
         uniforms.measuredTerrain.value=1;
@@ -949,20 +1000,22 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     return loading;
   }
   let ultraSphere, ultraOblate;
+  const atlasShift=new THREE.Vector3(), atlasTranslation=new THREE.Vector3();
   const initial = priority==='map' ? Promise.all(['english','politics','math','computing','exam'].map((id)=>load(id)))
     : load(priority==='home' ? 'english' : priority);
 
   function prepareObservedClouds() {
     cloudRequest ??= fetch('./assets/observation/earth-clouds.json',{signal:AbortSignal.timeout(7000)})
-      .then(async (response)=>{
-        if(!response.ok)return;
+      .then(async response=>{
+        if(!response.ok)throw Error('Cloud snapshot unavailable');
         const {captured}=await response.json();
-        const age=Date.now()-Date.parse(captured);
-        if(!Number.isFinite(age) || age<0 || age>36*3600000)return;
-        const texture=await textures.get('earth-cloud-observed',false);
-        cloudSnapshot={captured,expires:Date.parse(captured)+36*3600000,texture};
-        requestFrame();
+        return {captured,expires:Date.parse(captured)+36*3600000};
       }).catch(()=>{cloudRequest=undefined;});
+    cloudRequest.then(metadata=>{
+      if(!metadata || disposed || !(Date.now()<metadata.expires) || Date.now()<Date.parse(metadata.captured))return;
+      const asset=earthWidth>=4096 ? 'earth-cloud-observed' : 'earth-cloud-medium';
+      cloudMap(asset,metadata).catch(()=>{});
+    });
   }
 
   function prepareSolarLayer(body,layer,metadata,asset) {
@@ -998,14 +1051,18 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
   return {
     bodies,
     initial,
-    prepareObservedClouds,
+    setEarthResolution(width,observed) {
+      earthWidth=width;
+      if(observed)prepareObservedClouds();
+      return load('english');
+    },
     terrestrialFrame(stamp,rotation) {
       if(!sampleEarthFrame(earthFrame,stamp,rotation))alignSphere(rotation,rotationAngles('english',tdbFromUtc(stamp)));
     },
     projectionDate(id){return id==='english' ? bodies.get(id).cloudDate : id==='exam' ? bodies.get(id).solarDate : null;},
     pickables: [...bodies.values()].map(({ globe }) => globe),
     load,
-    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useRecentObservations=true, atlas=null, blend=0) {
+    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useRecentObservations=true, atlas=null, blend=0, anchor=null) {
       const earth=bodies.get('english');
       const now=Date.now();
       const snapshot=useRecentObservations && cloudSnapshot?.expires>now ? cloudSnapshot : null;
@@ -1017,7 +1074,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         const {entry,globe,position}=body;
         if(entry.sun) {
           const uniforms=globe.material.uniforms;
-          uniforms.clock.value=time;
+
           uniforms.elapsedDays.value=elapsedDays;
           for(const layer of ['disc','continuum']) {
             const sample=body[`${layer}Snapshot`];
@@ -1051,6 +1108,21 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
           body.lightOrigin.set(-x,-y,-z).setLength(24).add(position);
         }
       }
+    // Keep background bodies on the atlas side of the handoff. Otherwise
+    // the illustrative Sun passes right through the observer on lift-off.
+    if(anchor && blend>0) {
+      const origin=bodies.get(anchor).position;
+      const endpoint=atlas.get(anchor).position;
+      const shift=atlasShift.copy(origin).sub(endpoint);
+      const weight=THREE.MathUtils.smoothstep(blend,0,.48);
+      for(const body of bodies.values()) {
+        if(body.entry.id===anchor)continue;
+        const destination=atlas.get(body.entry.id).position;
+        const translation=atlasTranslation.copy(destination).add(shift).sub(body.position).multiplyScalar(weight);
+        body.position.add(translation);
+        body.lightOrigin.add(translation);
+      }
+    }
       const observer=bodies.get(localView);
       const origin=observer?.ephemeris ?? solarCenter;
       for (const body of bodies.values()) {
@@ -1068,6 +1140,8 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
             scale=THREE.MathUtils.lerp(scale,apparent,perspective);
           }
           if(presentation)scale=THREE.MathUtils.lerp(scale,presentation.scale,blend);
+          if(anchor && anchor!==entry.id)scale=THREE.MathUtils.lerp(
+            Math.min(scale,.0001),scale,THREE.MathUtils.smoothstep(blend,.40,.985));
           group.scale.setScalar(scale);
           if(corona)corona.material.uniforms.radius.value=entry.radius*scale;
           if(physical) globe.material.uniforms.radius.value=entry.radius*scale;

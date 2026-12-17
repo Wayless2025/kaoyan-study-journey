@@ -20,9 +20,15 @@
       <canvas id="sky" tabindex="0" aria-label="三维星图，用方向键旋转，用加减键缩放"></canvas>
       <div class="cinema-shade" aria-hidden="true"></div>
       <div class="world-labels" id="world-labels"></div>
+      <div id="month-marks" aria-hidden="true"></div>
     </div>
     <header class="navigation">
-      <button class="wordmark" type="button" data-flight="home">ODYSSEY<span> / 11408</span></button>
+      <button class="wordmark" type="button" data-flight="home" aria-label="ODYSSEY 11408 · 返回近地轨道">
+        <svg aria-hidden="true" viewBox="0 0 44 44" fill="none">
+          <circle cx="22" cy="22" r="13" stroke="currentColor" stroke-width="1.55"/>
+          <ellipse cx="22" cy="22" rx="22" ry="5.1" transform="rotate(-35 22 22)" stroke="currentColor" stroke-width="1.2"/>
+          <circle cx="34" cy="8.5" r="2.55" fill="currentColor"/>
+        </svg>ODYSSEY<span>11408</span></button>
       <nav aria-label="主导航">
         <button type="button" data-flight="map">星图</button>
         <button id="history-toggle" type="button" aria-controls="timeline" aria-expanded="false">时间航行</button>
@@ -35,10 +41,10 @@
     <section class="hero" id="hero" aria-labelledby="title">
       <p class="eyebrow">11408 <span aria-hidden="true">/</span> 2027 考研</p>
       <h1 id="title">ODYSSEY</h1>
-      <p class="lede">一个人的考研星图</p>
+      <p class="lede">一个人的考研星际航行</p>
       <div class="hero-actions">
-        <button class="launch" type="button" data-flight="map">启航 <span aria-hidden="true">↗</span></button>
-        <button class="text-action" type="button" data-records="practice">直接查看学习记录</button>
+        <button class="launch" type="button" data-flight="map">进入星图 <svg viewBox="0 0 32 14" fill="none" stroke="currentColor" aria-hidden="true"><path d="M0 7h30m-6-6 6 6-6 6"/></svg></button>
+        <button class="text-action" type="button" data-records="practice">学习记录</button>
       </div>
     </section>
 
@@ -64,6 +70,19 @@
       <h2 id="brief-title"></h2>
       <p id="brief-summary"></p>
       <p id="brief-context" hidden></p>
+      <div id="journal" hidden>
+        <div class="journal-legend"><span>英语打卡</span><span>含政治打卡</span></div>
+        <div class="journal-head">
+          <strong id="journal-date"></strong><span id="journal-count"></span>
+        </div>
+        <p id="journal-excerpt" aria-live="polite"></p>
+        <div class="journal-controls">
+          <button type="button" id="journal-prev" aria-label="上一条">←</button>
+          <input type="range" min="0" max="0" value="0" id="journal-seek" aria-label="选择日期">
+          <button type="button" id="journal-next" aria-label="下一条">→</button>
+          <button type="button" id="journal-open"></button>
+        </div>
+      </div>
       <button type="button" class="quiet" id="brief-recent" hidden></button>
       <button type="button" class="primary" id="brief-records">查看任务档案</button>
       <button type="button" class="text-action" id="brief-scores" hidden>成绩曲线</button>
@@ -98,6 +117,11 @@
       </div>
     </div>
 
+    <div id="solar-view" class="observation" hidden>
+      <button id="solar-white" type="button" class="quiet" aria-pressed="true">可见光</button>
+      <button id="solar-ultraviolet" type="button" class="quiet" aria-pressed="false">极紫外 30.4 nm</button>
+      <p id="solar-source" class="metadata"></p>
+    </div>
     <div id="observation" class="observation" hidden>
       <button id="local-study" type="button" class="quiet" aria-pressed="false">学习标记</button>
       <button id="score-view" type="button" class="quiet" aria-pressed="false">成绩观测</button>
@@ -142,11 +166,19 @@
         <strong id="days">—</strong>
         <div><span id="days-label">天后初试</span><time id="exam-date"></time></div>
       </div>
-      <p id="view-status">正在准备星图</p>
+      <div class="instrument">
+        <p id="view-status">正在准备星图</p>
+        <span id="vantage" hidden></span>
+      </div>
       <div class="view-tools">
+        <button type="button" class="quiet" id="hide-instruments" title="纯观测，按 Esc 恢复界面" aria-label="纯观测" hidden>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5"/><circle cx="12" cy="12" r="3.5"/>
+          </svg>
+        </button>
         <button type="button" class="quiet" id="cruise" aria-label="近地巡航" aria-pressed="false" hidden>开启巡航</button>
         <details id="soundtrack">
-          <summary class="quiet">配乐</summary>
+          <summary class="quiet"><svg aria-hidden="true" viewBox="0 0 20 18" stroke="currentColor" stroke-width="1.4"><path d="M2 7v4m4-8v12m4-14v16m4-12v8m4-6v4"/></svg>配乐</summary>
           <div class="sound-options">
             <div class="sound-buttons">
               <button type="button" class="quiet" id="choose-track">选择音频文件</button>
@@ -157,7 +189,14 @@
             <audio id="track-player" loop preload="none" hidden></audio>
           </div>
         </details>
-        <button type="button" id="quality" aria-label="切换渲染画质" title="切换渲染画质">画质<span id="quality-value">自动</span></button>
+        <button type="button" id="quality" aria-expanded="false" aria-controls="quality-panel" title="选择渲染画质">画质<span id="quality-value">自动</span></button>
+        <section id="quality-panel" aria-label="选择渲染画质" hidden>
+          <button type="button" data-quality="auto"><strong>自动</strong>随设备和帧率调整</button>
+          <button type="button" data-quality="low"><strong>省电</strong>精简云层与星光</button>
+          <button type="button" data-quality="high"><strong>高</strong>最高 8K 地球 · 4K 银河</button>
+          <button type="button" data-quality="ultra"><strong>极致</strong>原生像素比 · 最高 8K 银河</button>
+          <output aria-label="当前渲染分辨率"></output>
+        </section>
       </div>
     </footer>
 

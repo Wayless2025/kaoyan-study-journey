@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "serve": "node scripts/serve.mjs",
-    "test": "node scripts/check-orbits.mjs"
+    "test": "node scripts/check-orbits.mjs && node scripts/check-navigation.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
