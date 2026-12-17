@@ -6,6 +6,8 @@ import { createHorizonCamera, positionAtlas } from '../src/space/compositions.js
 import { earthAt } from '../src/space/trail.js';
 import { catalog, ephemerisAt } from '../src/space/worlds.js';
 import { orbitDay, physicalBodies, rotationAngles } from '../src/space/ephemeris.js';
+import { interpolateObserved } from '../src/space/observed-orbits.js';
+import { createOrbitalPass, nextSunrise, solarClearance } from '../src/space/orbital-pass.js';
 import { alignSphere } from '../src/space/frames.js';
 
 const { english }=physicalBodies;
@@ -111,3 +113,51 @@ await retry;
 assert.deepEqual(bindings,[1,4]);
 assert.deepEqual(released,['ultra','low']);
 console.log('核验画质连切、乱序加载、失败重试和旧纹理释放');
+
+// A circular test orbit starts on the antisolar axis and crosses the limb.
+// This fixture lives only in the tests. The site uses published state vectors.
+const start=Date.parse('2026-12-19T04:00:00Z')/1000, radius=english.radiusKm+420;
+const speed=Math.sqrt(english.gravity/radius), omega=speed/radius;
+const along=sun.clone().cross(new Vector3(0,1,0)).normalize();
+const basis=sun.clone().negate();
+const sample=(t)=>basis.clone().multiplyScalar(Math.cos(omega*t)).addScaledVector(along,Math.sin(omega*t));
+const sourceCoords=v=>[v.x,-v.z,v.y];
+const series={frame:'ecliptic',rows:Array.from({length:101},(_,i)=>{
+  const t=i*60;
+  return [start+t,...sourceCoords(sample(t).multiplyScalar(radius)),
+    ...sourceCoords(sample(t+Math.PI/(2*omega)).multiplyScalar(speed)),1];
+})};
+const pos=new Vector3(), velocity=new Vector3();
+for(const t of [0,15,90,929,6000]) {
+  assert.ok(interpolateObserved(series,start+t,pos,velocity));
+  assert.ok(pos.distanceTo(sample(t).multiplyScalar(radius))<.001);
+  close(velocity.length(),speed,.00002);
+}
+const end=start+6000;
+assert.ok(!interpolateObserved(series,end+.1,pos));
+assert.ok(!interpolateObserved(series,NaN,pos));
+const interrupted={...series,rows:[series.rows[0],[...series.rows[1].slice(0,7),2]]};
+assert.ok(!interpolateObserved(interrupted,start+20,pos));
+assert.equal(nextSunrise(interrupted,start,start+60),null);
+const sunrise=nextSunrise(series,start,end);
+assert.ok(Math.abs(sunrise-start-Math.asin(english.radiusKm/radius)/omega)<1);
+for(const sign of [-1,1]) {
+  interpolateObserved(series,sunrise+sign,pos);
+  assert.ok(sign*solarClearance(sunrise+sign,pos)>0);
+}
+const pass=createOrbitalPass(series,{period:1.55},start,end);
+earth.lightOrigin.copy(earth.position).addScaledVector(sun,24);
+earth.group={scale:new Vector3(1,1,1)};
+close(pass.pose(earth).position.distanceTo(earth.position),radius*earth.entry.radius/english.radiusKm);
+assert.equal(pass.seek('sunrise',start),true);
+const before=pass.stamp;
+pass.step(1,start+1,true,false);
+close(pass.stamp,before);
+pass.step(1,start+2,false,false);
+close(pass.stamp,before+5);
+pass.seek('play',start+2);
+pass.step(1,start+3,false,false);
+close(pass.stamp,before+5);
+pass.seek('live',start+4);
+assert.equal(pass.step(1,end,false,false),false);
+console.log('核验随轨速度、日出前后遮挡、星历断点、回放暂停和轨段到期');

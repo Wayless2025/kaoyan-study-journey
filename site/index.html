@@ -65,6 +65,24 @@
     </section>
     <button type="button" class="quiet" id="exit-observation" hidden>恢复界面 <span aria-hidden="true">Esc</span></button>
 
+    <section id="orbital-pass" aria-label="随轨飞行" hidden>
+      <div class="pass-title">
+        <p id="pass-mode">地球近轨　/　模拟视角</p>
+        <h2 id="pass-name"></h2>
+        <p id="pass-position"></p>
+      </div>
+      <div class="pass-deck">
+        <p id="pass-time"></p>
+        <div class="pass-controls">
+          <button id="pass-dawn" type="button" data-pass="sunrise">看下一次日出</button>
+          <button id="pass-play" type="button" data-pass="play">加速飞行</button>
+          <button id="pass-live" type="button" data-pass="live">回到当前</button>
+          <button id="pass-reset" type="button" data-pass="reset">复位</button>
+          <button id="pass-quiet" type="button" data-pass="quiet">纯观测</button>
+          <button id="pass-exit" type="button" data-pass="exit">退出随轨</button>
+        </div>
+      </div>
+    </section>
     <section class="brief" id="brief" aria-labelledby="brief-title" hidden>
       <p id="brief-tag" class="eyebrow"></p>
       <h2 id="brief-title"></h2>
@@ -128,9 +146,11 @@
       <select id="score-series" aria-label="可比较的成绩系列" hidden></select>
       <p id="score-key" class="score-key" hidden></p>
     </div>
+    <button id="board-now" class="quiet" type="button" hidden></button>
     <details id="observed-orbits" class="observed-orbits" hidden>
       <summary>观测天体</summary>
       <div id="observed-list"></div>
+      <p id="pass-message" role="status" hidden></p>
       <p id="observed-distance-note" hidden></p>
       <button id="mars-site" type="button" class="quiet" aria-pressed="false" hidden>毅力号地面位置</button>
       <p id="mars-site-info" hidden><span></span><span class="mars-coordinates"></span><a href="https://science.nasa.gov/mission/mars-2020-perseverance/location-map/" target="_blank" rel="noopener noreferrer">NASA 行进地图 ↗</a></p>

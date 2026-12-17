@@ -142,6 +142,7 @@ function filterSpace() {
   const mapFilters=$('map-filters');
   if(mapFilters)mapFilters.hidden=mapMode!=='study';
   $('local-study').setAttribute('aria-pressed',String(visible && !map));
+  $('board-now').hidden=Boolean(cutoff) || !graphics || state!=='english' || !$('board-now').dataset.id;
   $('observed-orbits').hidden=Boolean(cutoff) || !graphics || !places.get(state)?.subject;
   updateMapCaption();
   journal.show(state,cutoff);
@@ -217,6 +218,7 @@ function setQuietObservation(value) {
   document.body.toggleAttribute('data-quiet-observation',value);
   $('exit-observation').hidden=!value;
   if(value)$('sky').focus({preventScroll:true});
+  else if(!$('orbital-pass').hidden)$('pass-quiet').focus({preventScroll:true});
   else if(state==='home')$('hide-instruments').focus({preventScroll:true});
   else if(!$('cinema-dock').hidden)$('quiet-observation').focus({preventScroll:true});
 }
@@ -543,6 +545,10 @@ document.addEventListener('keydown',(event)=>{
     setQuietObservation(false);
     return;
   }
+  if(event.key==='Escape' && !$('orbital-pass').hidden) {
+    graphics?.changePass('exit');
+    return;
+  }
   if(event.key==='Escape' && !['home','map'].includes(target)) {
     const record=byTarget.get(target);
     fly(record ? subjectOrbits.get(record.subject) : 'map');
@@ -560,10 +566,63 @@ for(const key of ['white','ultraviolet']) {
     graphics?.solarMode(key==='ultraviolet');
   };
 }
+const passTime=new Intl.DateTimeFormat('zh-CN',{
+  timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,
+});
+const passPanel=$('orbital-pass');
+const boardNow=$('board-now');
+function enterPass(id) {
+  if(!graphics?.board(id)) {
+    renderObserved();
+    $('pass-message').textContent='当前轨段已结束，等待下一次星历更新。';
+    $('pass-message').hidden=false;
+    $('observed-orbits').open=true;
+    return;
+  }
+  $('pass-message').hidden=true;
+  $('observed-orbits').open=false;
+  $('destinations').open=false;
+  $('sky').focus({preventScroll:true});
+}
+boardNow.onclick=()=>enterPass(boardNow.dataset.id);
+passPanel.onclick=event=>{
+  const action=event.target.closest('[data-pass]')?.dataset.pass;
+  if(action==='quiet')setQuietObservation(true);
+  else if(action)graphics?.changePass(action);
+};
+function reportPass(data) {
+  passPanel.hidden=!data;
+  document.body.toggleAttribute('data-pass-view',Boolean(data));
+  if(!data) {
+    if(quietObservation)setQuietObservation(false);
+    renderObserved();
+    return;
+  }
+  const format=(value,sides)=>Math.abs(value).toFixed(1)+'°'+sides[value<0?1:0];
+  const live=data.mode==='live', dawn=data.mode==='sunrise';
+  const phase=live ? '当前' : data.complete ? '模拟结束' : !data.playing ? '暂停'
+    : (dawn?'日出 ':'飞行 ')+data.rate+'×';
+  const position=format(data.latitude,'NS')+'　'+format(data.longitude,'EW');
+  $('pass-name').textContent=data.name;
+  $('pass-mode').textContent=live?'地球近轨　/　模拟视角':'地球近轨　/　轨道模拟 · 参考云图';
+  $('pass-position').textContent=position+'　'+Math.round(data.altitude)+' km　'+data.speed.toFixed(2)+' km/s';
+  $('pass-time').textContent=phase+'　'+passTime.format(data.stamp*1000)+' 北京时间';
+  $('pass-dawn').hidden=!live;
+  $('pass-dawn').disabled=!data.canWatch;
+  $('pass-dawn').textContent=data.canWatch?'看日出　'+orbitTime.format(new Date(data.sunrise*1000)).slice(-5):'本段未找到日出';
+  $('pass-play').textContent=live?'加速飞行':data.playing?'暂停':'继续';
+  $('pass-play').hidden=data.complete;
+  $('pass-live').hidden=live;
+}
 function renderObserved() {
   const list=$('observed-list');
   list.replaceChildren();
   const options=graphics?.observedOptions(state) ?? [];
+  const ride=state==='english' && options.find(({id})=>id==='iss'||id==='hubble');
+  boardNow.hidden=!ride || Boolean(cutoff);
+  boardNow.dataset.id=ride?.id ?? '';
+  boardNow.textContent=ride ? '随'+ride.name+'飞行　↗' : '';
+  $('pass-message').hidden=true;
   if(!options.length)list.append(el('p','正在读取或等待当前时刻的轨道数据。'));
   for(const {id,name} of options) {
     const button=el('button',name,'quiet');
@@ -571,9 +630,18 @@ function renderObserved() {
     button.setAttribute('aria-pressed','false');
     button.onclick=()=>{
       const focused=graphics.trackObserved(id);
-      for(const item of list.children)item.setAttribute('aria-pressed',String(item===button && focused));
+      for(const item of list.querySelectorAll('[aria-pressed]'))item.setAttribute('aria-pressed',String(item===button && focused));
     };
-    list.append(button);
+    if(id==='iss' || id==='hubble') {
+      const row=el('div',null,'observatory-row');
+      const enter=el('button','随轨飞行','quiet');
+      enter.type='button';
+      enter.dataset.board=id;
+      enter.setAttribute('aria-label','随'+name+'飞行');
+      enter.onclick=()=>enterPass(id);
+      row.append(button,enter);
+      list.append(row);
+    } else list.append(button);
   }
   renderRover();
 }
@@ -638,6 +706,7 @@ $('score-view').onclick=()=>{
 };
 
 function showFallback(){
+  if(!passPanel.hidden)reportPass(null);
   rendering.close();
   if(quietObservation)setQuietObservation(false);
   $('fallback').hidden=false;
@@ -738,6 +807,7 @@ async function run() {
       onOrbitEnd(){setOrbitalPlayback(false);},
       onObserved:renderObserved,
       onObservedClock:updateObservedClock,
+      onPass:reportPass,
       onRover:renderRover,
     });
   }

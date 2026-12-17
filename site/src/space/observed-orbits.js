@@ -32,9 +32,15 @@ export function earthFootprint(point) {
   const radius=Math.cos(latitude);
   return point.set(radius*Math.cos(longitude),Math.sin(latitude),-radius*Math.sin(longitude));
 }
-export function interpolateObserved(series, stamp, vector) {
+function inertialFrame(series,vector,x,y,z) {
+  if(series.frame==='equatorial')vector.set(x,z*cos-y*sin,-y*cos-z*sin);
+  else vector.set(x,z,-y);
+}
+
+export function interpolateObserved(series, stamp, vector, velocity) {
   if(!series)return false;
   const rows=series.rows;
+  if(!Number.isFinite(stamp) || !rows || rows.length<2)return false;
   if(stamp<rows[0][0] || stamp>rows.at(-1)[0])return false;
   let left=0,right=rows.length-1;
   while(right-left>1) {
@@ -48,10 +54,15 @@ export function interpolateObserved(series, stamp, vector) {
   const t=(stamp-start[0])/span;
   const a=(1+2*t)*(1-t)**2,b=t*(1-t)**2,c=t*t*(3-2*t),d=t*t*(t-1);
   const coordinate=(axis)=>a*start[axis]+b*span*start[axis+3]+c*end[axis]+d*span*end[axis+3];
-  const x=coordinate(1),y=coordinate(2),z=coordinate(3);
-  // Convert inertial source coordinates to the scene's Y-up ecliptic J2000.
-  if(series.frame==='equatorial')vector.set(x,z*cos-y*sin,-y*cos-z*sin);
-  else vector.set(x,z,-y);
+  inertialFrame(series,vector,coordinate(1),coordinate(2),coordinate(3));
+  if(velocity) {
+    // Derivative of the same Hermite curve, in km/s. No forward difference
+    // beyond a maneuver boundary, even at the last available sample.
+    const slope=6*t*(1-t)/span;
+    const rate=axis=>slope*(end[axis]-start[axis])+
+      (1-4*t+3*t*t)*start[axis+3]+(3*t*t-2*t)*end[axis+3];
+    inertialFrame(series,velocity,rate(1),rate(2),rate(3));
+  }
   return true;
 }
 
@@ -376,6 +387,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
   }
 
   return {entries,load,update,illuminate,
+    series(id){return trajectories?.[id];},
     segmentEnd(id,stamp) {
       const series=trajectories?.[id];
       return interpolateObserved(series,stamp,vector) ? segmentBounds(series,stamp)[1] : stamp;

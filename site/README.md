@@ -6,6 +6,7 @@
 
 - 首页默认跟随虚拟相机巡航。拖动地平线或用方向键改变机位，聚焦画布后按 Home 复位。右下角取景器可以隐藏界面，Esc 恢复。页脚数字是机位星下点和距地球参考球面的高度。
 - 进入[学习星图](https://wayless2025.github.io/kaoyan-study-journey/#star-chart)，拖动环绕，用滚轮或双指缩放。点学科可看近轨、成绩曲线和原图。途中可以改道、返回或跳过。
+- [随轨飞行](https://wayless2025.github.io/kaoyan-study-journey/#orbit/english) 进入地球后点右上方的飞行入口。也可以展开「观测天体」，分别选择国际空间站或哈勃。按住拖动改变视线，Home 复位，Esc 返回。加速档每秒模拟 120 秒，「看日出」以 5 倍速度预演日出前后。模拟期间改用参考云图。
 - [背诵航迹](https://wayless2025.github.io/kaoyan-study-journey/#orbit/trail)可以直接点选日期。浅蓝点代表英语打卡，暖金点代表当天包含政治。用滑杆逐条翻阅，也可以从[日志中继站](https://wayless2025.github.io/kaoyan-study-journey/#orbit/logs)按日期选诗、读原文。
 - [初试太阳](https://wayless2025.github.io/kaoyan-study-journey/#orbit/exam)可以切换 HMI 可见光与 AIA 30.4 nm 极紫外伪彩色。向地面的有效观测标注北京时间。历史回放、过期或缺测时注明示意来源，日冕为渲染增强。
 - 右下角「画质」可直接选档。展开时底部给出当前绘图区像素和实际载入的地表、夜光及银河纹理宽度。重新进入默认回到自动档。
@@ -21,6 +22,7 @@
 - 星光曝光随视野中行星的大小、相位、几何反照率与日心距离平滑变化，飞到较暗的视角时可见度逐渐提高。[NASA 几何反照率表](https://ntrs.nasa.gov/api/citations/20205010996/downloads/20205010996%20-%20poster-Harman_Retrospective_Observations.pdf#page=1)
 - 画质允许时，按 COBE/DIRBE 拟合的行星际尘埃密度计算黄道光。场景按观测位置更新散射积分，采用独立低分辨率缓冲以控制开销，流畅档停用。可见光相函数与曝光为渲染近似。[COBE/DIRBE 尘埃模型](https://arxiv.org/abs/astro-ph/9806250)
 - 在「观测天体」里选中目标后可播放轨迹，速度随天体周期调整。回放显示北京时间并在公开星历的连续段末尾暂停，可以一键回到当前时刻。
+- 随轨镜头使用公开星历段内的位置及其三次 Hermite 插值的速度。星下点采用地固坐标和 WGS 84 椭球近似，高度为距半径 6378.137 km 参考球面的距离。镜头朝向依据轨道切线与本地竖直方向设置，属于虚拟取景。太阳中心视线越过参考球面时计为几何日出，搜索限制在当前连续轨段内的约一圈，忽略折射、地形和扁率影响。观测时刻以北京时区显示。[NASA ISS 轨迹说明](https://www.nasa.gov/spot-the-station/)
 - 国际空间站和哈勃的「地面航迹」把各采样时刻的轨道点换算到地固坐标，沿地球表面描出星下点经过的位置。空心标记随当前或者回放时刻移动。[NGA WGS 84](https://earth-info.nga.mil/?action=wgs84&dir=wgs84)
 - 火星的「毅力号地面位置」飞向 NASA 行进地图公布的最近驻点，显示其经纬度和火星日。观测影像继续标注各张照片的拍摄日期。[NASA 毅力号行进地图](https://science.nasa.gov/mission/mars-2020-perseverance/location-map/)
 - 近轨的「真实间距」使选定行星的半径与卫星到行星中心的距离采用同一换算倍率，旁边显示星历的公里数。放大后的航天器和部分小卫星便于观察，整幅星图的「真实比例」使用统一的日心尺度。JPL 数值星历采用日心 J2000 黄道参考面，位置和速度使用 AU 与 AU／日。
@@ -68,6 +70,7 @@ npm run serve
 | `src/timeline.js` | 读取真实作品、打卡和日记日期，支持跳转、逐日回放和打开当天记录 |
 | `src/space/flight.js` | 按时间更新的可中断相机轨迹、速度衔接、四元数插值、跳过与回到原星图 |
 | `src/space/vantage.js`、`sunrise.js` | 晨昏线机位、太阳视角及地平遮挡 |
+| `src/space/orbital-pass.js` | 取星历位置和插值速度确定机位与朝向，计算下次几何日出 |
 | `src/space/trail.js`、`src/journal.js` | 地球公转轨迹、打卡落点、按日期查看记录 |
 | `src/space/texture-slot.js`、`src/quality-menu.js` | 分级纹理替换与回收、实际分辨率显示 |
 | `src/space/quality.js` | DPR 上限、软件渲染识别、画质档位和实测帧采样 |

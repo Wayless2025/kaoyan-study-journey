@@ -644,6 +644,44 @@ body[data-scene="map"] .instrument { display: none; }
   .observation > button { font-size: .8rem; padding-inline: .46rem; }
   #solar-source { font-size: .67rem; max-width: 87vw; }
   #score-key { max-width: min(15rem,60vw); }
-  .observation:has(#score-series:not([hidden])) + .observed-orbits { top: 13rem; }
+  .observation:has(#score-series:not([hidden])) ~ .observed-orbits { top: 13rem; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* Camera aboard an Earth orbiter */
+.observatory-row { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
+.observatory-row [data-board] { color: var(--accent); font-size: .79rem; }
+#board-now { position: absolute; z-index: 2; right: 5vw; top: 10.6rem; font-size: .81rem; color: #f2cca2;
+  text-decoration: none; text-shadow: 0 1px 5px #04060a; }
+#board-now:hover { text-decoration: underline; }
+body:not([data-scene="orbit"]) #board-now, body:has(#observed-orbits[open]) #board-now,
+body:has(#score-series:not([hidden])) #board-now, body[data-quiet-observation] :is(#orbital-pass,#board-now),
+body[data-pass-view] :is(#board-now,.brief,.observation,.observed-orbits,.destinations,.cinema-dock,.instrument) { display:none; }
+body[data-pass-view] .cinema-shade { opacity:1; background:linear-gradient(0deg,#020408e6,transparent 30%),linear-gradient(180deg,#030508bd,transparent 29%); }
+#orbital-pass { position:absolute; inset:0; pointer-events:none; text-shadow:0 2px 9px #000; font-variant-numeric:tabular-nums; }
+.pass-title,.pass-deck { position:absolute; left:5vw; right:5vw; }
+.pass-title { top:clamp(6rem,13svh,10rem); }
+.pass-title p,.pass-deck p { font-size:.8rem; letter-spacing:.085em; margin:0; }
+.pass-title p:first-child { color:var(--accent); }
+.pass-title h2 { font:480 clamp(1.75rem,3.2vw,3.3rem)/1.3 var(--serif); letter-spacing:.06em; margin:.42rem 0 .58rem; }
+.pass-deck { bottom:6rem; }
+.pass-controls { display:flex; align-items:center; flex-wrap:wrap; gap:.2rem 1.26rem; margin-top:.55rem; }
+.pass-controls button { pointer-events:auto; padding:0; min-height:42px; background:none; border:0;
+  text-shadow:0 1px 5px #000; font-size:.86rem; }
+.pass-controls button:first-child { color:var(--accent); }
+.pass-controls button:hover { text-decoration:underline; text-underline-offset:.42em; }
+.pass-controls button:disabled { color:var(--dim); cursor:default; }
+@media(max-width:700px) {
+  #board-now { right:1.15rem; top:9.5rem; font-size:.74rem; }
+  .pass-title { top:4.9rem; }
+  .pass-deck { bottom:5rem; }
+  .pass-title p,.pass-deck p { font-size:.72rem; letter-spacing:.02em; }
+  .pass-controls { gap:.08rem .80rem; }
+  .pass-controls button { font-size:.78rem; }
+}
+@media(max-height:520px) {
+  .pass-title { top:3.8rem; }
+  .pass-title h2 { font-size:1.4rem; margin:.1rem 0; }
+  .pass-deck { bottom:3.6rem; }
+  .pass-controls { margin-top:0; }
+}
