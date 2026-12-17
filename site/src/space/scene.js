@@ -128,7 +128,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const epochDay=orbitDay(epoch);
   let day=tdbDayNow(), dateOffset=0;
   let scaleBlend=0, perspective=1, perspectiveFocus='english', mapMode='study', showRings=true;
-  let atlasBlend=0, crossing=null, snapNextFrame=false;
+  let atlasBlend=0, trailBlend=0, crossing=null, snapNextFrame=false;
   const atlas=new Map(), atlasOrigin=new THREE.Vector3();
   const horizonCamera=createHorizonCamera();
   const ground=new THREE.Vector3(), inverse=new THREE.Quaternion();
@@ -168,6 +168,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
   const renderbufferLimit=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
   const maximumViewport=Array.from(gl.getParameter(gl.MAX_VIEWPORT_DIMS),(limit)=>Math.min(limit,renderbufferLimit));
   const quality = new Quality(size,onQuality,softwareGPU.test(gpu),maximumViewport);
+  mobile.addEventListener('change',()=>{
+    if(quality.mode==='auto' && !quality.software)quality.setMode('auto');
+  },events);
   const models=createModelLoader();
   const planets = createWorlds(world,assets,schedule,models,priority);
   planets.update(day,0,0);
@@ -433,10 +436,13 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       replayFinished=!replay.playing;
     }
     const trailVisible=active==='trail';
-    const archiveVisible=usesArchiveDate || trailVisible;
-    const baseDay=archiveVisible ? epochDay+dateOffset : observedReplay ? tdbFromUtc(observedReplay.stamp) : tdbDayNow();
+    const baseDay=usesArchiveDate ? epochDay+dateOffset : observedReplay ? tdbFromUtc(observedReplay.stamp) : tdbDayNow();
     const preferredDay=trailVisible ? (trail.day ?? baseDay) : baseDay+orbitalDays;
-    day=motion.matches || observedReplay ? preferredDay : THREE.MathUtils.lerp(day,preferredDay,1-Math.exp(-dt*6));
+    const progress=controller.progressAfter(dt);
+    const snap=motion.matches || snapNextFrame;
+    if(snap || observedReplay)day=preferredDay;
+    else if(crossing?.date!=null)day=THREE.MathUtils.lerp(crossing.date,preferredDay,progress);
+    else day=THREE.MathUtils.damp(day,preferredDay,6,dt);
     if(orbitalDays>0 || reportedDate) {
       const date=orbitalDays>0 ? orbitCalendarDate(day) : '';
       if(date!==reportedDate) {
@@ -446,8 +452,6 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       }
     }
     const targetScale=mapMode==='exact'&&active==='map' ? 1 : 0;
-    const snap=motion.matches || snapNextFrame;
-    const progress=controller.progressAfter(dt);
     function blend(key,current,goal,rate) {
       if(snap)return goal;
       if(crossing)return THREE.MathUtils.lerp(crossing[key],goal,progress);
@@ -457,12 +461,15 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     scaleBlend=blend('scale',scaleBlend,targetScale,7);
     const targetAtlas=active==='map'&&mapMode==='study' ? 1 : 0;
     atlasBlend=blend('atlas',atlasBlend,targetAtlas,5.2);
+    trailBlend=blend('trail',trailBlend,trailVisible ? 1 : 0,6);
+    const archiveVisible=usesArchiveDate || trailVisible || trailBlend>.001;
+    const chartVisibility=1-THREE.MathUtils.smoothstep(trailBlend,0,.52);
     const currentParent=satellites.bodies.get(active)?.parent.entry.id ?? active;
     const nearby=active==='home' ? 'english' : currentParent;
     const targetPerspective=(guides.has(nearby)||nearby==='exam') ? 1 : 0;
     if(targetPerspective) perspectiveFocus=nearby;
     perspective=blend('perspective',perspective,targetPerspective,5);
-    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveVisible && !observedReplay && orbitalDays===0,atlas,atlasBlend,crossing?.anchor);
+    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveVisible && !observedReplay && orbitalDays===0,atlas,atlasBlend,crossing?.anchor,chartVisibility);
     const spectrum=planets.bodies.get('exam').globe.material.uniforms.ultraviolet;
     const modeTarget=active==='exam'&&ultraviolet ? 1 : 0;
     spectrum.value=snap ? modeTarget : THREE.MathUtils.damp(spectrum.value,modeTarget,8,dt);
@@ -472,9 +479,9 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       if(source!==lastSolarSource){lastSolarSource=source;onSolar(source,ultraviolet);}
     }
     const inSpace=active!=='home' || controller.flying;
-    const studyVisible=!trailVisible&&(studyMarkers || usesArchiveDate || satellites.bodies.has(active)) && inSpace && scaleBlend<.26 && !tracked && !roverActive;
+    const studyVisible=chartVisibility>0&&(studyMarkers || usesArchiveDate || satellites.bodies.has(active)) && inSpace && scaleBlend<.26 && !tracked && !roverActive;
     if(studyVisible && !archiveVisible && !motion.matches)studyDrift+=dt/420;
-    satellites.draw(studyTime(),active,studyVisible,perspectiveFocus,perspective,atlasBlend,highlighted);
+    satellites.draw(studyTime(),active,studyVisible,perspectiveFocus,perspective,atlasBlend,highlighted,chartVisibility);
     const stamp=observedReplay?.stamp ?? utcFromTdb(day);
     const targetSpacing=physicalSpacing && guides.has(active) && !archiveVisible ? 1 : 0;
     spacingBlend=motion.matches ? targetSpacing : THREE.MathUtils.lerp(spacingBlend,targetSpacing,1-Math.exp(-dt*4));
@@ -527,7 +534,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     starExposure=motion.matches ? visibleStars : THREE.MathUtils.lerp(starExposure,visibleStars,1-Math.exp(-dt*2.6));
     stars.update(day,solarObserver,renderer.getPixelRatio(),starExposure*(mapMode==='cinema' ? 1.16 : 1),quality.tier===0);
     dust.update(solarObserver,camera.position,didRender && quality.tier>0 && (!quality.software || quality.ultra));
-    trail.update(trailVisible,camera,width,height,planets.bodies.get('english'),!controller.flying);
+    trail.update(THREE.MathUtils.smoothstep(trailBlend,.36,.91),camera,width,height,
+      planets.bodies.get('english'),trailVisible&&!controller.flying);
     for (const [id,guide] of guides) {
       guide.visible=active==='map'&&!controller.flying&&mapMode!=='study'&&(mapMode!=='cinema'||highlighted===id);
       guide.material.opacity=highlighted===id ? .32 : mapMode==='exact' ? .17 : .095;
@@ -544,7 +552,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
     }
     for(const {entry,group,corona} of planets.bodies.values()) {
       const distantSun=entry.sun && perspectiveFocus==='english' && perspective>.62;
-      group.visible=(!trailVisible || entry.sun || (entry.id==='english'&&trail.count>0))
+      const trailBody=entry.sun || (entry.id==='english'&&trail.count>0);
+      group.visible=(chartVisibility>.001 || trailBody)
         && !distantSun&&(entry.id==='english'||inSpace)&&(!entry.marker||active!=='map'||mapMode==='study');
       if(corona) {
         corona.visible=group.visible && scaleBlend<.65;
@@ -817,7 +826,8 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       && mapMode!=='exact' && scaleBlend<.01;
     const anchor=locked ? {body,duration:other==='home'?2.85:2.12,
       finish:id==='map' && mapMode==='study' ? atlas.get(key).position : null} : null;
-    crossing={atlas:atlasBlend,scale:scaleBlend,perspective,
+    crossing={atlas:atlasBlend,scale:scaleBlend,perspective,trail:trailBlend,
+      date:id==='trail' || trailBlend>0 ? day : null,
       anchor:anchor && mapMode==='study' ? key : null};
     snapNextFrame=motion.matches||!didRender;
     controller.start(()=>desired(id),resolve,snapNextFrame,clearance,anchor);
@@ -953,7 +963,7 @@ export function startSpace({canvas, labels, checkins, records, epoch, priority, 
       const report={ ...quality.report(width,height), active, arrived, flying:controller.flying,
         position:camera.position.toArray(), rotation:camera.quaternion.toArray(), pixelWidth:canvas.width,pixelHeight:canvas.height,
         gpu, antialias:gl.getContextAttributes()?.antialias, satellites:satellites.bodies.size, visibleSatellites:satellites.count(),
-        drawCalls:renderer.info.render.calls, renderResources:{...renderer.info.memory}, scaleBlend, atlasBlend, mapMode,
+        drawCalls:renderer.info.render.calls, renderResources:{...renderer.info.memory}, scaleBlend, atlasBlend, trailBlend, mapMode,
         distanceRings:distanceRings.visible };
       if(options.subject) {
         const point=new THREE.Vector3();

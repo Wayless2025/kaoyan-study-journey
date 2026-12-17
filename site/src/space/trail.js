@@ -62,12 +62,15 @@ export function createTrail(scene,checkins,epoch,onMonths) {
       selected=count ? THREE.MathUtils.clamp(index,0,count-1) : -1;
       positions.setDrawRange(0,count);
     },
-    update(visible,camera,width,height,earth,arrived) {
-      path.visible=visible;
-      if(!visible){
+    update(fade,camera,width,height,earth,arrived) {
+      path.visible=fade>.001;
+      if(!path.visible){
         if(labels.length){labels.length=0;onMonths(labels);}
         return;
       }
+      line.material.opacity=.44*fade;
+      points.material.opacity=.96*fade;
+      guide.material.opacity=.94*fade;
       guide.visible=selected>=0;
       guide.position.copy(earth.position);
       guide.quaternion.copy(camera.quaternion);

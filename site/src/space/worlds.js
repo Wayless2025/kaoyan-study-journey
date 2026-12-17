@@ -1062,7 +1062,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     projectionDate(id){return id==='english' ? bodies.get(id).cloudDate : id==='exam' ? bodies.get(id).solarDate : null;},
     pickables: [...bodies.values()].map(({ globe }) => globe),
     load,
-    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useRecentObservations=true, atlas=null, blend=0, anchor=null) {
+    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useRecentObservations=true, atlas=null, blend=0, anchor=null, chartVisibility=1) {
       const earth=bodies.get('english');
       const now=Date.now();
       const snapshot=useRecentObservations && cloudSnapshot?.expires>now ? cloudSnapshot : null;
@@ -1142,6 +1142,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
           if(presentation)scale=THREE.MathUtils.lerp(scale,presentation.scale,blend);
           if(anchor && anchor!==entry.id)scale=THREE.MathUtils.lerp(
             Math.min(scale,.0001),scale,THREE.MathUtils.smoothstep(blend,.40,.985));
+          if(!entry.sun && entry.id!=='english')scale*=Math.max(.0001,chartVisibility);
           group.scale.setScalar(scale);
           if(corona)corona.material.uniforms.radius.value=entry.radius*scale;
           if(physical) globe.material.uniforms.radius.value=entry.radius*scale;
@@ -1151,7 +1152,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
             uniforms.shell.value=atmosphere.scale.x*scale;
           }
           if(rings) rings.ring.material.uniforms.radius.value=entry.radius*scale;
-        } else group.scale.setScalar(presentation ? THREE.MathUtils.lerp(1,presentation.scale,blend) : 1);
+        } else group.scale.setScalar((presentation ? THREE.MathUtils.lerp(1,presentation.scale,blend) : 1)*chartVisibility);
       }
     },
     quality(tier) {

@@ -132,14 +132,14 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
     moonPosition(body.orbit,time,body.position).applyQuaternion(frame).multiplyScalar(spread).add(body.parent.position);
   }
 
-  function draw(time,active,show,localView,perspective,atlasBlend,highlighted) {
+  function draw(time,active,show,localView,perspective,atlasBlend,highlighted,visibility=1) {
     const selected=bodies.get(active);
     const hovered=bodies.get(highlighted);
     visibleCount=0;
     focus.visible=Boolean(selected)&&show;
     for(const [id,{entries,parent,dots,lanes,frame,atlasLanes}] of clusters) {
       const near=id===active || selected?.parent===parent;
-      const opacity=localView&&localView!==id ? 1-perspective : 1;
+      const opacity=visibility*(localView&&localView!==id ? 1-perspective : 1);
       const visible=show&&opacity>.001;
       frame.setFromUnitVectors(spinAxis,parent.pole);
       const spread=THREE.MathUtils.lerp(1,parent.group.scale.x*(parent.entry.rings?.65:.59),atlasBlend);
