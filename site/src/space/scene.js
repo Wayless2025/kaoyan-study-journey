@@ -524,6 +524,12 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       roverSiteMarker.quaternion.setFromUnitVectors(arrowAxis,siteNormal);
       roverSiteMarker.scale.setScalar(radius);
     }
+    if(tracked && !observedReplay && !observed.available(tracked,stamp) && !controller.flying) {
+      tracked=null;
+      resetObservedClock();
+      onObserved();
+      controller.start(()=>desired(active),()=>{},motion.matches,clearance);
+    }
     if(tracked && (replayFinished || timestamp-replayLastReport>550)) {
       replayLastReport=timestamp;
       reportObservedClock();
@@ -637,6 +643,8 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       const index=trail.pick(event.clientX-rect.left,event.clientY-rect.top,mobile.matches?19:11);
       return index>=0 ? 'day/'+index : null;
     }
+    const nearby=locators.pick(event.clientX-rect.left,event.clientY-rect.top,event.pointerType==='touch');
+    if(nearby)return 'observer/'+nearby;
     const planet=raycaster.intersectObjects(planets.pickables,false)[0];
     if (active==='map') {
       if (scaleBlend<.2) {
@@ -727,7 +735,8 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     pointers.delete(event.pointerId);
     if(tap && event.type==='pointerup') {
       const id=hit(event);
-      if(id) onSelect(id);
+      if(id?.startsWith('observer/'))onTrack(id.slice(9));
+      else if(id)onSelect(id);
     }
     if(!pointers.size) drag=null;
     canvas.classList.remove('grabbing');
@@ -809,7 +818,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     if(disposed)return;
     onReady();
     schedule();
-    observed.load().then(()=>{if(!disposed)onObserved();});
+    refreshOrbits();
     fetch('./assets/observation/mars-waypoint.json',{signal:AbortSignal.timeout(7500)})
       .then(async (response)=>{
         if(!response.ok)return;
@@ -829,8 +838,22 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       for(const id of ['politics','math','computing','exam']) planets.load(id);
     },{timeout:1400});
   });
+  let nextRefresh=0, failures=0;
+  async function refreshOrbits() {
+    if(disposed || document.hidden || nextRefresh===Infinity || pass || observedReplay)return;
+    nextRefresh=Infinity;
+    const ready=await observed.load();
+    if(disposed)return;
+    failures=ready?0:failures+1;
+    nextRefresh=Date.now()+(ready?30*60_000:Math.min(300_000,3000*2**Math.min(7,failures-1)));
+    if(!ready)return;
+    onObserved();
+    schedule();
+  }
+  window.addEventListener('online',refreshOrbits,events);
   const observationClock=setInterval(()=>{
     if(document.hidden || disposed)return;
+    if(Date.now()>=nextRefresh && !pass && !observedReplay)refreshOrbits();
     if(layoutDpr!==window.devicePixelRatio)size();
     else if(motion.matches && !usesArchiveDate)schedule();
   },2200);

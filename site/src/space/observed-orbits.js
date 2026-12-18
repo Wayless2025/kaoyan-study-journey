@@ -186,12 +186,22 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
   world.add(ground);
   let groundSource;
   let trajectories, request;
+  const lifetime=new AbortController();
   let disposed=false;
   function load() {
-    if(!request)request=fetch('./assets/observation/orbits.json',{signal:AbortSignal.timeout(8000)})
+    if(request)return request;
+    const timeout=AbortSignal.timeout(15000);
+    const signal=AbortSignal.any ? AbortSignal.any([lifetime.signal,timeout]) : timeout;
+    request=fetch('./assets/observation/orbits.json',{signal,cache:'no-cache'})
       .then((response)=>{if(!response.ok)throw Error('Ephemeris unavailable');return response.json();})
-      .then(({bodies})=>{trajectories=bodies;redraw();})
-      .catch(()=>{request=undefined;});
+      .then(({bodies})=>{
+        if(disposed || !bodies?.moon?.rows?.length)return false;
+        trajectories=bodies;
+        redraw();
+        return true;
+      })
+      .catch(()=>false)
+      .finally(()=>{request=undefined;});
     return request;
   }
   for(const info of observedCatalog) {
@@ -425,6 +435,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     groundFootprint(){return ground.visible ? subpoint.position.toArray() : null;},
     available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
     disposed=true;
+    lifetime.abort();
     world.remove(ground);
     for(const object of [subpoint,groundLine]){object.geometry.dispose();object.material.dispose();}
     const geometries=new Set([sphere]),materials=new Set();

@@ -101,6 +101,9 @@ export function createLocators(root,observed,select,schedule) {
       row.x=x;row.y=y;
       bodies.push(row);
     }
+    // A phone may only have one strip between the controls and the archive.
+    // Allocate shared columns here so early labels cannot strand later ones.
+    const narrow=width<=380 && height<=650 && bodies.length>1;
     // Place the Moon first. Stable tie breaking prevents jumping while
     // two satellites drift past one another.
     for(const row of bodies) {
@@ -121,11 +124,20 @@ export function createLocators(root,observed,select,schedule) {
         }
         if(score<best){best=score;px=left;py=upper;side=i;}
       };
-      tryAt(x+gap,y-h/2,0,0);
-      tryAt(x-gap-w,y-h/2,1,2);
-      tryAt(x-w/2,y+gap,2,7);
-      tryAt(x-w/2,y-gap-h,3,9);
-      if(best>90) {
+      if(narrow) {
+        const columns=Math.max(1,Math.floor((width-2*inset+6)/(w+6)));
+        for(let i=0;i<columns;i++) {
+          const u=inset+(width-w-2*inset)*i/Math.max(1,columns-1);
+          for(let v=top,j=0;v<=bottom-h;v+=6,j++)
+            tryAt(u,v,100+i+j*columns,Math.hypot(u+w/2-x,v+h/2-y));
+        }
+      } else {
+        tryAt(x+gap,y-h/2,0,0);
+        tryAt(x-gap-w,y-h/2,1,2);
+        tryAt(x-w/2,y+gap,2,7);
+        tryAt(x-w/2,y-gap-h,3,9);
+      }
+      if(best>90 && (!narrow || !Number.isFinite(best))) {
         for(let j=0;j<9;j++)for(let i=0;i<5;i++) {
           const u=inset+(width-w-2*inset)*i/4;
           const v=top+(bottom-top-h)*j/8;
@@ -166,5 +178,18 @@ export function createLocators(root,observed,select,schedule) {
     }
     occupied.length=reserved;
   }
-  return {update,measure:mark,dispose(){measure.disconnect();root.replaceChildren();}};
+  function pick(x,y,touch) {
+    if(root.hidden)return null;
+    let closest=null,best=Infinity;
+    for(const row of bodies) {
+      if(row.edge || row.focused)continue;
+      const distance=Math.hypot(x-row.x,y-row.y);
+      const margin=Math.max(touch?21:9,row.radius+2);
+      if(distance>margin)continue;
+      const score=distance/Math.max(row.radius,1);
+      if(score<best){closest=row.id;best=score;}
+    }
+    return closest && root.getClientRects().length ? closest : null;
+  }
+  return {update,pick,measure:mark,dispose(){measure.disconnect();root.replaceChildren();}};
 }
