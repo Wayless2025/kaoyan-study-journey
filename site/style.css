@@ -902,3 +902,45 @@ body[data-lunar-memory] #track-back { display:none; }
   body[data-place="logs"] #brief-title { font-size:1.45rem; }
   body[data-place="logs"] #brief { bottom:4.2rem; }
 }
+
+@media(max-height:430px) and (orientation:landscape) {
+  body:is([data-place="math"],[data-place="computing"],[data-place="politics"])[data-scene="orbit"] #brief {
+    bottom:3.15rem; width:46vw; padding:0; max-height:calc(100svh - 9.9rem);
+  }
+  body:is([data-place="math"],[data-place="computing"],[data-place="politics"]) :is(#brief-tag,#tracked-type) { display:none; }
+  body:is([data-place="math"],[data-place="computing"],[data-place="politics"]) :is(#brief-title,#tracked-name) { font-size:1.35rem; }
+  body:is([data-place="math"],[data-place="computing"],[data-place="politics"]) #brief-summary { font-size:.76rem; margin:.12rem 0; }
+  body:is([data-place="math"],[data-place="computing"],[data-place="politics"]) #brief-recent { font-size:.73rem; margin:.05rem 0; line-height:1.45; }
+  body[data-scene="orbit"] #brief :is(.primary,.text-action) { padding:.25rem; min-height:2.2rem; font-size:.73rem; margin-inline:0 .1rem; }
+  body[data-scene="orbit"] #brief .primary { padding-inline:.5rem; }
+  body[data-scene="orbit"] #destinations { top:3.2rem; bottom:auto; left:1.15rem; right:auto; text-align:left; }
+  body[data-scene="orbit"] #planet-jump { top:2.8rem; bottom:auto; left:0; right:auto; }
+  body[data-scene="orbit"][data-place="english"] #destinations { top:.22rem; left:clamp(8.8rem,26vw,17rem); z-index:4; }
+  body[data-place="english"] #destinations summary { font-size:.73rem; }
+  body[data-place="english"] #planet-jump { left:-6rem; }
+  body[data-place="english"] #orbit-stories { top:3.12rem; left:1.15rem; }
+  body[data-scene="orbit"][data-place="english"] #brief { max-height:calc(100svh - 11.3rem); width:46vw; }
+  body[data-place="english"] #brief-title { font-size:1.25rem; display:inline-block; }
+  body[data-place="english"] #brief-summary { font-size:.7rem; display:inline; margin-left:.52rem; }
+  body[data-place="english"] #brief-recent { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; font-size:.7rem; }
+  body[data-place="english"][data-tracking] #brief :is(#brief-title,#brief-summary,#brief-recent) { display:none; }
+  body[data-place="english"][data-tracking] #brief { max-height:calc(100svh - 7rem); }
+  body[data-place="english"][data-tracking] #tracked-type { display:none; }
+}
+
+@media(min-width:701px) and (orientation:portrait) {
+  #orbit-stories { top:7.4rem; left:4vw; }
+  body[data-place="english"] #destinations { left:4vw; }
+}
+@media(max-height:520px) and (orientation:landscape) {
+  body[data-place="trail"] #brief { padding:0; left:3.4vw; max-height:calc(100svh - 6.5rem); width:40vw; bottom:3.2rem; }
+  body[data-place="trail"] #brief-tag { display:none; }
+  body[data-place="trail"] #brief-title { font-size:1.35rem; display:inline-block; }
+  body[data-place="trail"] #brief-summary { font-size:.71rem; display:block; margin:.09rem 0; }
+  body[data-place="trail"] #journal { width:100%; margin:.22rem 0; }
+  body[data-place="trail"] #journal-excerpt { margin:.12rem 0; font-size:.76rem; }
+  body[data-place="trail"] .journal-controls { gap:.22rem; }
+  body[data-place="trail"] .journal-legend { margin:.18rem 0; }
+  body[data-place="trail"] .journal-head { margin-top:0; }
+  body[data-place="trail"] #brief > button { margin:0; font-size:.72rem; padding:.28rem .55rem; min-height:2.2rem; }
+}

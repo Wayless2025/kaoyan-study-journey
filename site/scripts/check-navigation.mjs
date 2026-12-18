@@ -268,3 +268,33 @@ console.log('核验跨午夜日志、归档时区、月相盈亏及星历边界'
   }
 }
 console.log('核验分块上传的行边界、最终多级纹理和提前取消');
+
+{
+  const {labelSlots,labelMatcher}=await import('../src/space/label-layout.js');
+  const layout=labelMatcher();
+  for(const [width,top,bottom,obstacles] of [
+    [568,47,273,[[18,112,280,270],[18,51,112,91],[413,67,550,111],[310,110,550,150]]],
+    [320,56,493,[[18,261,303,488],[18,70,112,110],[165,67,302,111],[62,110,302,150]]],
+  ]) {
+    const blocked=obstacles.map(([left,top,right,bottom])=>({left,top,right,bottom}));
+    const slots=labelSlots(width,10,top,bottom,blocked);
+    assert.ok(slots.length>=4);
+    const collides=(a,b)=>a.left<b.right && a.left+86>b.left && a.top<b.bottom && a.top+44>b.top;
+    for(const [i,slot] of slots.entries()) {
+      assert.ok(slot.left>=10 && slot.left+86<=width-10 && slot.top>=top && slot.top+44<=bottom);
+      assert.ok(!blocked.some(b=>collides(slot,b)));
+      assert.ok(slots.slice(i+1).every(b=>!collides(slot,{...b,right:b.left+86,bottom:b.top+44})));
+    }
+    const points=Array.from({length:4},(_,i)=>({x:width*.74,y:185,radius:7,edge:i===3,prior:-1}));
+    for(let tick=0;tick<72;tick++) {
+      const arrangement=layout(slots,points);
+      assert.equal(new Set(arrangement).size,4);
+      for(const [i,point] of points.entries()) {
+        point.prior=arrangement[i]+100;
+        point.x=width*(.5+.48*Math.sin((tick+i)*.3));
+        point.y=top+(bottom-top)*(.5+.5*Math.cos(tick*.6+i));
+      }
+    }
+  }
+}
+console.log('核验窄屏四目标同时定位，避让导航、档案与相邻标签');

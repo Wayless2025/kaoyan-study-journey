@@ -300,8 +300,10 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     if (id==='trail') {
       const portrait=camera.aspect<1;
       const span=physicalBodies.english.displayAxis/(Math.tan(radians(camera.fov*.5))*.83);
-      const distance=span*zoom/Math.min(1,camera.aspect);
-      return circularCamera(atlasOrigin,trail.yaw+yaw-.22,pitch+.39,distance,portrait?0:-.14,portrait?.184:.07);
+      const short=!portrait && height<=520;
+      const distance=span*zoom/Math.min(1,camera.aspect*(short?.55:1));
+      return circularCamera(atlasOrigin,trail.yaw+yaw-.22,pitch+.39,distance,
+        portrait?0:short?-.205:-.14,portrait?.184:short?.035:.07);
     }
     const moon=satellites.bodies.get(id);
     if(moon)return recordCamera(moon,yaw,pitch,zoom,mobile.matches,inspecting);
