@@ -215,7 +215,6 @@ body[data-place="trail"] .brief { left: 5vw; }
 #cinema-targets { display: flex; flex-wrap: wrap; gap: 0 clamp(.3rem,1.55vw,1rem); border-top: 1px solid var(--rule); margin-top: .32rem; }
 #cinema-targets .quiet { padding-inline: .05rem; min-height: 42px; text-decoration: none; }
 #cinema-targets [aria-pressed="true"] { color: var(--accent); text-decoration: underline; }
-#cinema-targets #quiet-observation { border-left: 1px solid var(--rule); padding-left: .7rem; }
 body[data-map-mode="cinema"] .chart-copy { visibility: hidden; }
 body[data-map-mode="cinema"][data-scene="orbit"] .cinema-dock { bottom: 4.96rem; }
 body[data-map-mode="cinema"][data-scene="orbit"] .brief { bottom: clamp(10rem,19vh,13.1rem); background: none; }
@@ -1082,4 +1081,18 @@ body[data-map-mode="exact"] #map-scale { max-width:20em; }
   #chart-copy .orbit-readout { font-size:.61rem; }
   #chart-copy .orbit-clock .quiet { min-height:22px; }
   body[data-map-mode="study"] #chart-copy:has(.orbit-clock:not([hidden])) .map-scale { display:none; }
+}
+
+/* The solar view places the text independently of the projected point. */
+body:not([data-map-mode="study"]) .world-label {
+  width:54px; height:32px; min-height:0; padding:0; justify-content:center;
+  text-shadow:0 0 4px #000,0 1px 3px #000;
+}
+body:not([data-map-mode="study"]) .world-label::before {
+  position:absolute; left:50%; top:50%; width:1px; height:1px; pointer-events:none;
+  transform-origin:left center; transform:var(--leader,scaleX(0)); background:#b7c6d799;
+}
+body:not([data-map-mode="study"]) .world-label:is(:hover,:focus-visible) { color:var(--accent); }
+@media(max-height:520px) {
+  body:not([data-map-mode="study"]) .world-label { width:46px; height:26px; font-size:.72rem; }
 }

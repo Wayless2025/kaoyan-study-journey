@@ -37,7 +37,12 @@ export function orbitalPath(id, days) {
   const current=ephemerisAt(id,days);
   const r=asVector(current);
   const dt=.015;
-  const v=asVector(ephemerisAt(id,days+dt)).sub(asVector(ephemerisAt(id,days-dt))).divideScalar(dt*2);
+  // Never differentiate across the Horizons / mean-elements boundary.
+  // A jump between models would otherwise produce a hyperbolic guide.
+  const before=ephemerisAt(id,days-dt),after=ephemerisAt(id,days+dt);
+  const left=before.horizons===current.horizons ? before : current;
+  const right=after.horizons===current.horizons ? after : current;
+  const v=asVector(right).sub(asVector(left)).divideScalar(left===current || right===current ? dt : 2*dt);
   const solarGravity=132712440041.279419*86400**2/astronomicalUnitKm**3;
   const a=1/(2/r.length()-v.lengthSq()/solarGravity);
   const eccentric=r.clone().multiplyScalar(v.lengthSq()/solarGravity-1/r.length()).addScaledVector(v,-r.dot(v)/solarGravity);

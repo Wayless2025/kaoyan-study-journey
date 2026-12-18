@@ -7,7 +7,9 @@ import { activity } from '../src/atlas-preview.js';
 import { Flight, pose } from '../src/space/flight.js';
 import { createHorizonCamera, positionAtlas } from '../src/space/compositions.js';
 import { earthAt } from '../src/space/trail.js';
-import { catalog, ephemerisAt } from '../src/space/worlds.js';
+import { placePlanet } from '../src/space/planet-labels.js';
+import { solarFraming } from '../src/space/solar-framing.js';
+import { catalog, ephemerisAt, orbitalPath } from '../src/space/worlds.js';
 import { orbitDay, physicalBodies, rotationAngles } from '../src/space/ephemeris.js';
 import { interpolateObserved } from '../src/space/observed-orbits.js';
 import { createOrbitalPass, nextSunrise, solarClearance } from '../src/space/orbital-pass.js';
@@ -411,4 +413,27 @@ console.log('核验窄屏四目标同时定位，避让导航、档案与相邻�
     assert.equal(clock.tick(day,1,false,false).simulated,false);
   }
   console.log('核验公转自动开始、跨年连续播放、暂停、恢复实时与减少动态效果');
+}
+
+{
+  const series=(await import('../src/space/ephemeris-vectors.json',{with:{type:'json'}})).default;
+  for(const id of Object.keys(physicalBodies)) {
+    const end=series.start+(series[id].length-1)*series.step;
+    for(const edge of [series.start,end])for(const d of [-.01,0,.01]) {
+      const path=orbitalPath(id,edge+d);
+      assert(path.every(v=>Number.isFinite(v.length()) && v.length()<physicalBodies[id].displayAxis*1.4));
+    }
+  }
+  for(const [w,h] of [[320,568],[568,320],[1440,900]]) {
+    const taken=[];
+    for(let i=0;i<5;i++)assert(placePlanet({x:w/2,y:h/2,radius:3},w,h,taken,undefined,true));
+    for(let i=0;i<taken.length;i++)for(const b of taken.slice(i+1)) {
+      const a=taken[i];
+      assert(a.left>b.right || b.left>a.right || a.top>b.bottom || b.top>a.bottom);
+    }
+    const center=new Vector3(),saturn=new Vector3(137,2,18);
+    const range=solarFraming(center,saturn,-.57,.43,w/h,.33,0,w<h);
+    assert(range>center.distanceTo(saturn));
+  }
+  console.log('核验星历首尾的轨道线、太阳系取景与五个重合目标的标签避让');
 }

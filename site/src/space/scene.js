@@ -3,6 +3,8 @@ import { ephemerisAt, byPlanet, catalog, createTextureCache, createWorlds, orbit
 import { createOrbitalPass } from './orbital-pass.js';
 import { createTrail } from './trail.js';
 import { atlasPick, frontSurface } from './selection.js';
+import { drawPlanetTag, placePlanet } from './planet-labels.js';
+import { solarFraming } from './solar-framing.js';
 import { atlasLabel } from './atlas-labels.js';
 import { createSolarOptics } from './solar-optics.js';
 import { createSunrise } from './sunrise.js';
@@ -28,7 +30,7 @@ const radians = THREE.MathUtils.degToRad;
 const orbitPitchLimit = radians(79);
 const viewPresets={
   study:{yaw:atlasHeading,pitch:0,distance:1},
-  cinema:{yaw:-.57,pitch:.29,distance:1.06},
+  cinema:{yaw:-.57,pitch:.43,distance:1},
   exact:{yaw:-.31,pitch:.91,distance:1},
 };
 const cinemaFraming={
@@ -70,7 +72,7 @@ function makeDistanceRings() {
   }));
 }
 
-export function startSpace({canvas, portraits, finder, onTrack, labels, checkins, records, epoch, priority, onSelect, onHover, onVantage, onMonths, onSolar, onReady, onCruise, onLost, onSkyDate, onObserved, onObservedClock, onPass, onRover}) {
+export function startSpace({canvas, portraits, finder, onTrack, labels, checkins, records, epoch, priority, onSelect, onHover, onVantage, onMonths, onSolar, onReady, onCruise, onLost, onSkyDate, onViewChange, onObserved, onObservedClock, onPass, onRover}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance', alpha:false });
@@ -133,7 +135,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   let pass=null, passReport=-Infinity, passShift=null;
   const epochDay=orbitDay(epoch);
   let day=tdbDayNow(), dateOffset=0;
-  let scaleBlend=0, perspective=1, perspectiveFocus='english', mapMode='study', showRings=true;
+  let scaleBlend=0, perspective=1, perspectiveFocus='english', mapMode='study';
   let atlasBlend=0, trailBlend=0, crossing=null, snapNextFrame=false;
   const atlas=new Map(), atlasOrigin=new THREE.Vector3();
   const horizonCamera=createHorizonCamera();
@@ -155,11 +157,6 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   const mouse = new THREE.Vector2();
   const hover = new THREE.Vector2();
   const center = new THREE.Vector3();
-  const box = new THREE.Box3();
-  const eye = new THREE.Vector3();
-  const horizontal = new THREE.Vector3();
-  const vertical = new THREE.Vector3();
-  const delta = new THREE.Vector3();
   const clearanceProbe=new THREE.Vector3();
   const clearanceOffset=new THREE.Vector3();
   const orbitNormal=new THREE.Vector3();
@@ -261,7 +258,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   }
 
   function updateGuides(epoch) {
-    if(Math.abs(guideEpoch-epoch)<.1) return;
+    if(mapMode==='study' || Math.abs(guideEpoch-epoch)<.1) return;
     guideEpoch=epoch;
     for (const [id,guide] of guides) {
       guide.geometry.setFromPoints(orbitalPath(id,epoch));
@@ -272,23 +269,9 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   function overviewPose() {
     if(mapMode==='study')return circularCamera(atlasOrigin,yaw+(motion.matches?0:hover.x*.012),
       pitch+(motion.matches?0:hover.y*.009),atlasDistance*distance);
-    box.makeEmpty();
-    for (const {position,entry} of planets.bodies.values()) if(!entry.marker) box.expandByPoint(position);
-    box.getCenter(center);
     const heading=yaw+(mapMode==='cinema' && mobile.matches ? 1.28 : 0);
-    eye.set(Math.sin(heading)*Math.cos(pitch),Math.sin(pitch),Math.cos(heading)*Math.cos(pitch));
-    horizontal.set(Math.cos(heading),0,-Math.sin(heading));
-    vertical.crossVectors(eye,horizontal);
-    const fov=Math.tan(camera.fov*Math.PI/360);
-    let fit=0;
-    for (const {position,entry} of planets.bodies.values()) {
-      if(entry.marker)continue;
-      delta.copy(position).sub(center);
-      const extent=entry.radius*(entry.rings ? 2.4 : entry.subject && studyMarkers ? 2.6 : 1.26)*(1-scaleBlend)+1.75*scaleBlend;
-      const onX=(Math.abs(delta.dot(horizontal))+extent)/(Math.max(.3,camera.aspect)*fov*(mapMode==='cinema'?.90:.86));
-      const onY=(Math.abs(delta.dot(vertical))+extent)/(fov*(mobile.matches ? .69 : .76));
-      fit=Math.max(fit,delta.dot(eye)+Math.max(onX,onY));
-    }
+    const fit=solarFraming(center,planets.bodies.get('computing').position,heading,pitch,
+      camera.aspect,Math.tan(camera.fov*Math.PI/360),scaleBlend,camera.aspect<1);
     const offset=mapMode==='cinema' ? (mobile.matches ? .015 : .018) : (mobile.matches ? .037 : .099);
     return circularCamera(center,heading,pitch,fit*distance,0,offset);
   }
@@ -432,9 +415,29 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     schedule();
   }
 
+  let canReset=false;
+  const lastPlacement=new Map();
   function layoutLabels() {
+    if(active==='map' && arrived==='map' && !controller.flying) {
+      const base=viewPresets[mapMode];
+      const changed=Math.abs(base.yaw-yaw)+Math.abs(base.pitch-pitch)+Math.abs(base.distance-distance)>.0001;
+      if(changed!==canReset)onViewChange(canReset=changed);
+    }
     const assigned=[];
-    const portrait=camera.aspect<1;
+    if(mapMode==='study' || controller.flying)lastPlacement.clear();
+    else {
+      const short=height<=520;
+      const exact=mapMode==='exact';
+      const portrait=width<height;
+      const margin=short ? 14 : 24;
+      assigned.push({left:width-(short?153:220),right:width,top:0,
+        bottom:(width<=700?68:94)+(short?26:32)+(exact?46:4)});
+      if(exact && (short || width<=700))assigned.push({left:0,right:width*.48,top:0,bottom:short?109:141});
+      const bottom=height-(short?110:portrait?228:170);
+      assigned.push({left:width-125-margin,right:width,top:bottom,bottom:height});
+      if(!exact || !portrait && !short)
+        assigned.push({left:0,right:Math.min(295,width*.46),top:bottom,bottom:height});
+    }
     for (const def of catalog) {
       const button = labels.get(def.id);
       if (arrived!=='map' || controller.flying || (def.marker&&mapMode!=='study')) {
@@ -455,23 +458,13 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
         }
         continue;
       }
-      const tagWidth=(portrait?17:22)+def.name.length*15;
-      const screenRadius=def.radius*body.group.scale.x*height/(2*Math.tan(radians(camera.fov*.5))*camera.position.distanceTo(body.position));
-      const anchorY=(1-projected.y)*height*.5;
-      const away=Math.max(screenRadius,6)+(portrait?1:5);
-      const y=anchorY+away;
-      const left=clamp(x-tagWidth*.5,10,width-tagWidth-10);
-      const limit=height-(portrait?170:height<=520?87:96);
-      const inside=x>=6 && x<=width-6 && anchorY>=50 && anchorY<=height-65 && projected.z<1;
-      let row;
-      if(inside)row=[y,anchorY-away-33,y+32,y+64].find((top)=>top>=52 && top<=limit &&
-        assigned.every((tag)=>top>=tag.y+32 || top+32<=tag.y || left>=tag.right+6 || left+tagWidth+6<=tag.left));
-      if(button.hidden!==(row===undefined))button.hidden=row===undefined;
-      if (row!==undefined) {
-        assigned.push({y:row,left,right:left+tagWidth});
-        const translate=`translate3d(${Math.round(left)}px, ${Math.round(row)}px, 0px)`;
-        if(button.style.transform!==translate)button.style.transform=translate;
-      }
+      const y=(1-projected.y)*height*.5;
+      const exact=mapMode==='exact';
+      const radius=exact ? 3 : def.radius*body.group.scale.x*height/(2*Math.tan(radians(camera.fov*.5))*camera.position.distanceTo(body.position));
+      const inside=x>=4 && x<=width-4 && y>=22 && y<=height-20 && projected.z<1;
+      const tag=inside && placePlanet({x,y,radius},width,height,assigned,lastPlacement.get(def.id),exact);
+      drawPlanetTag(button,tag);
+      if(tag)lastPlacement.set(def.id,tag.index);
     }
   }
 
@@ -640,12 +633,12 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     trail.update(THREE.MathUtils.smoothstep(trailBlend,.36,.91),camera,width,height,
       planets.bodies.get('english'),trailVisible&&!controller.flying);
     for (const [id,guide] of guides) {
-      guide.visible=active==='map'&&!controller.flying&&mapMode!=='study'&&(mapMode!=='cinema'||highlighted===id);
+      guide.visible=!quiet&&active==='map'&&!controller.flying&&mapMode!=='study'&&(mapMode!=='cinema'||highlighted===id);
       guide.material.opacity=highlighted===id ? .32 : mapMode==='exact' ? .17 : .095;
       const semiMajor=planets.bodies.get(id).ephemeris.semiMajorAU;
       guide.scale.setScalar(THREE.MathUtils.lerp(1,semiMajor*chartUnitsPerAU/physicalBodies[id].displayAxis,scaleBlend));
     }
-    distanceRings.visible=active==='map' && showRings && scaleBlend>.45;
+    distanceRings.visible=!quiet && active==='map' && scaleBlend>.45;
     distanceRings.material.opacity=.15*THREE.MathUtils.smoothstep(scaleBlend,.45,1);
     astrometry.visible=inSpace&&scaleBlend>.12;
     if(astrometry.visible) {
@@ -871,6 +864,12 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       if(event.key==='ArrowUp')followView.pitch=clamp(followView.pitch+.09,-orbitPitchLimit,orbitPitchLimit);
       if(event.key==='ArrowDown')followView.pitch=clamp(followView.pitch-.09,-orbitPitchLimit,orbitPitchLimit);
       schedule();return;
+    }
+    if(active==='map' && event.key==='Home') {
+      event.preventDefault();
+      ({yaw,pitch,distance}=viewPresets[mapMode]);
+      schedule();
+      return;
     }
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','-','='].includes(event.key))return;
     event.preventDefault();
@@ -1183,7 +1182,6 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       }
       schedule();
     },
-    distanceRings(value){showRings=value;schedule();},
     reframe(id) {
       if(id!==active || !planets.bodies.has(id))return;
       ({yaw,pitch,zoom}=initialOrbit(id));
@@ -1208,6 +1206,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     distanceToSun(id){return planets.bodies.get(id)?.distanceAU;},
     skip(){snapNextFrame=true;controller.skip();schedule();},
     projectionDate(id){return planets.projectionDate(id);},
+    canReset(){return canReset;},
     reset(){Object.assign(overview[mapMode],viewPresets[mapMode]);({yaw,pitch,distance}=overview[mapMode]);schedule();},
     pause(value){paused=value;previous=0;if(!value)schedule();},
     inspect(value){inspecting=value;schedule();},

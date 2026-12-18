@@ -165,6 +165,14 @@ function filterSpace() {
   }
 }
 
+function showOrbitDate(date) {
+  const stamp=$('orbit-date');
+  stamp.dateTime=date;
+  stamp.textContent=orbitalDate ? date.replaceAll('-','.') : '实时';
+  stamp.title=orbitalDate ? '模拟公转日期 · 北京时间' : '当前时刻';
+  stamp.setAttribute('aria-label',orbitalDate ? '模拟公转日期 '+date : '当前时刻');
+}
+
 function updateMapCaption() {
   const date=orbitalDate || cutoff || beijingDay();
   const caption=mapMode==='exact' ? 'JPL 星历 · 同一尺度 · 光点辅助定位'
@@ -177,10 +185,7 @@ function updateMapCaption() {
   const holder=mapMode==='study' ? $('chart-copy') : $('expedition');
   if(clock.parentElement!==holder)holder.append(clock);
   $('ephemeris-panel').hidden=mapMode!=='exact';
-  $('orbit-date').dateTime=date;
-  $('orbit-date').textContent=orbitalDate ? date.replaceAll('-','.') : '实时';
-  $('orbit-date').title=orbitalDate ? '模拟公转日期 · 北京时间' : '当前时刻';
-  $('orbit-date').setAttribute('aria-label',orbitalDate ? '模拟公转日期 '+date : '当前时刻');
+  showOrbitDate(date);
   const button=$('orbit-play');
   const action=orbitalPlaying ? '暂停公转' : '播放公转';
   button.setAttribute('aria-pressed',String(orbitalPlaying));
@@ -236,8 +241,7 @@ function setQuietObservation(value) {
   $('exit-observation').hidden=!value;
   if(value)$('sky').focus({preventScroll:true});
   else if(!$('orbital-pass').hidden)$('pass-quiet').focus({preventScroll:true});
-  else if(state==='home')$('hide-instruments').focus({preventScroll:true});
-  else if(!$('cinema-dock').hidden)$('quiet-observation').focus({preventScroll:true});
+  else $('hide-instruments').focus({preventScroll:true});
 }
 
 function setMapMode(value) {
@@ -253,8 +257,14 @@ function setMapMode(value) {
   }
   $('world-tip').hidden=true;
   const reset=$('reset-view');
-  if(state==='map')reset.textContent='跳过航行';
-  graphics?.mapMode(value,()=>{reset.textContent='恢复总览';});
+  if(state==='map' && graphics) {
+    reset.hidden=false;
+    reset.textContent='跳过航行';
+  }
+  graphics?.mapMode(value,()=>{
+    reset.textContent='恢复总览';
+    reset.hidden=!graphics.canReset();
+  });
   for(const [id,label] of labels)label.textContent=value==='study' ? places.get(id).name : physicalNames[id] || places.get(id).name;
   showCinemaControls(state);
   filterSpace();
@@ -374,7 +384,7 @@ function applyState(id) {
   if(id==='home')navigation.removeAttribute('aria-current');
   else navigation.setAttribute('aria-current','page');
   $('brief').hidden=!record && !place;
-  $('reset-view').hidden=id!=='map'||!graphics;
+  $('reset-view').hidden=id!=='map'||!graphics?.canReset();
   $('map-modes').hidden=id!=='map'||!graphics;
   $('skip-flight').hidden=true;
   $('reset-view').textContent='恢复总览';
@@ -556,10 +566,8 @@ $('cinema-targets').onclick=(event)=>{
   else fly(id);
 };
 $('hide-instruments').onclick=()=>setQuietObservation(true);
-$('quiet-observation').onclick=()=>setQuietObservation(true);
 $('exit-observation').onclick=()=>setQuietObservation(false);
 $('ephemeris-panel').addEventListener('toggle',updateEphemeris);
-$('distance-rings').onchange=(event)=>graphics?.distanceRings(event.currentTarget.checked);
 $('orbit-play').onclick=()=>graphics?.playOrbit(!orbitalPlaying);
 $('orbit-reset').onclick=()=>graphics?.resetOrbit();
 document.addEventListener('keydown',(event)=>{
@@ -882,7 +890,17 @@ async function run() {
         control.textContent=value ? '暂停巡航' : '开启巡航';
       },
       onLost:showFallback,
-      onSkyDate(date,playing){orbitalDate=date;orbitalPlaying=playing;updateMapCaption();},
+      onViewChange(changed){$('reset-view').hidden=!changed;},
+      onSkyDate(date,playing){
+        const transition=orbitalPlaying!==playing || Boolean(orbitalDate)!==Boolean(date);
+        orbitalDate=date;
+        orbitalPlaying=playing;
+        if(transition || !date || $('orbit-clock').hidden)updateMapCaption();
+        else {
+          showOrbitDate(date);
+          if(mapMode==='exact')updateEphemeris();
+        }
+      },
       onObserved:renderObserved,
       onObservedClock:updateObservedClock,
       onPass:reportPass,

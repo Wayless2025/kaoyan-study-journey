@@ -61,7 +61,6 @@
         <button type="button" class="quiet" data-scene-view="english" aria-pressed="false">地球晨昏线</button>
         <button type="button" class="quiet" data-scene-view="computing" aria-pressed="false">土星环面</button>
         <button type="button" class="quiet" data-scene-view="exam" aria-pressed="false">太阳与日冕</button>
-        <button type="button" class="quiet" id="quiet-observation">纯观测</button>
       </div>
     </section>
     <button type="button" class="quiet" id="exit-observation" hidden>恢复界面 <span aria-hidden="true">Esc</span></button>
@@ -221,7 +220,7 @@
           <time id="ephemeris-time"></time>
           <p>日心 J2000 黄道坐标 · 天体半径与距离同尺度</p>
           <dl id="ephemeris-distances"></dl>
-          <label><input type="checkbox" id="distance-rings" checked> 显示 1、5、10 AU 距离环</label>
+          <p>虚线环分别距太阳 1、5、10 AU</p>
           <p id="ephemeris-source"></p>
           <a href="https://ssd.jpl.nasa.gov/horizons/manual.html" target="_blank" rel="noopener noreferrer">JPL 星历说明 ↗</a>
         </div>
