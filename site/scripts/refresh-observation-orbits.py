@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import urlopen
+from orbit_window import covers
 
 DATA = Path(__file__).resolve().parents[1] / "assets" / "observation"
 HORIZONS = "https://ssd.jpl.nasa.gov/api/horizons.api"
@@ -46,10 +47,11 @@ def iss_vectors():
     with urlopen(ISS, timeout=20) as response:
         content = response.read().decode("ascii")
         updated = response.headers.get("Last-Modified")
-    if "REF_FRAME = EME2000" not in content and "REF_FRAME   = EME2000" not in content:
-        frames = [line.split("=")[-1].strip() for line in content.splitlines() if line.startswith("REF_FRAME")]
-        if not frames or set(frames) != {"EME2000"}:
-            raise ValueError(f"Unexpected ISS frame: {frames}")
+    headers = [line.split("=", 1) for line in content.splitlines() if "=" in line]
+    for key, expected in {"REF_FRAME": "EME2000", "TIME_SYSTEM": "UTC",
+                          "OBJECT_NAME": "ISS", "CENTER_NAME": "Earth"}.items():
+        if {value.strip() for field, value in headers if field.strip() == key} != {expected}:
+            raise ValueError(f"Unexpected ISS metadata: {key}")
     rows = []
     segment = 0
     for line in content.splitlines():
@@ -67,7 +69,7 @@ def iss_vectors():
         rows.append([round(instant.timestamp(), 3), *[round(float(v), 6) for v in fields[1:]], segment])
     if len(rows) < 2:
         raise ValueError("Insufficient ISS vectors.")
-    return {"frame": "equatorial", "updated": updated, "rows": rows}
+    return {"frame": "equatorial", "source": ISS, "updated": updated, "rows": rows}
 
 
 def main():
@@ -81,12 +83,17 @@ def main():
     for name, (body, parent, step) in SATELLITES.items():
         try:
             rows = horizons(body, parent, step, start, end)
+            if not covers(rows, now.timestamp()):
+                raise ValueError("Missing current Horizons samples")
             bodies[name] = {"frame": "ecliptic", "rows": rows}
             print(name, len(rows), flush=True)
         except (OSError, ValueError, KeyError) as error:
             print(f"{name}: {error}", flush=True)
     try:
-        bodies["iss"] = iss_vectors()
+        candidate = iss_vectors()
+        if not covers(candidate["rows"], now.timestamp()):
+            raise ValueError("NASA OEM samples do not cover this instant")
+        bodies["iss"] = candidate
         print("iss", len(bodies["iss"]["rows"]), flush=True)
     except (OSError, ValueError) as error:
         print(f"iss: {error}", flush=True)

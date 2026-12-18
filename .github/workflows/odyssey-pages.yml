@@ -38,7 +38,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/odyssey-weather"
           "$RUNNER_TEMP/odyssey-weather/bin/pip" install netCDF4 Pillow
           "$RUNNER_TEMP/odyssey-weather/bin/python" scripts/refresh-earth-clouds.py
-      - name: 刷新哈勃望远镜的公开轨道
+      - name: 刷新哈勃轨道并检查空间站星历覆盖范围
         continue-on-error: true
         working-directory: site
         run: |

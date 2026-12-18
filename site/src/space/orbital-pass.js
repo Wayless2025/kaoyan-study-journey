@@ -109,7 +109,7 @@ export function createOrbitalPass(series,info,now,end) {
       interpolateObserved(series,stamp,relative,velocity);
       local.copy(relative).applyQuaternion(inverse.copy(earth.globe.quaternion).invert());
       earthFootprint(local);
-      return {id:info.id,name:info.name,stamp,mode,rate:rate(),playing:moving,complete:stamp>=stop,
+      return {id:info.id,name:info.name,source:series.tle ? 'SGP4 推算' : 'NASA 星历',stamp,mode,rate:rate(),playing:moving,complete:stamp>=stop,
         sunrise:event,canWatch:mode==='live' && event!=null && end-event>=4 && event>stamp,
         latitude:MathUtils.radToDeg(Math.asin(clamp(local.y,-1,1))),
         longitude:MathUtils.radToDeg(Math.atan2(-local.z,local.x)),

@@ -634,7 +634,7 @@ function reportPass(data) {
     : (dawn?'日出 ':'飞行 ')+data.rate+'×';
   const position=format(data.latitude,'NS')+'　'+format(data.longitude,'EW');
   $('pass-name').textContent=data.name;
-  $('pass-mode').textContent=live?'地球近轨　/　模拟视角':'地球近轨　/　轨道模拟 · 参考云图';
+  $('pass-mode').textContent=data.source+(live?'　/　模拟视角':'　/　模拟飞行 · 参考云图');
   $('pass-position').textContent=position+'　'+Math.round(data.altitude)+' km　'+data.speed.toFixed(2)+' km/s';
   $('pass-time').textContent=phase+'　'+passTime.format(data.stamp*1000)+' 北京时间';
   $('pass-dawn').hidden=!live;
