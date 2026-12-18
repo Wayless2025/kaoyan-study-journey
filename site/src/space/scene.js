@@ -6,6 +6,7 @@ import { atlasPick, frontSurface } from './selection.js';
 import { atlasLabel } from './atlas-labels.js';
 import { createSolarOptics } from './solar-optics.js';
 import { createSunrise } from './sunrise.js';
+import { createOrbitClock } from './orbit-clock.js';
 import { Flight, pose } from './flight.js';
 import { textureSlot } from './texture-slot.js';
 import { frameMetrics, nativeRatio } from './quality.js';
@@ -69,7 +70,7 @@ function makeDistanceRings() {
   }));
 }
 
-export function startSpace({canvas, portraits, finder, onTrack, labels, checkins, records, epoch, priority, onSelect, onHover, onVantage, onMonths, onSolar, onReady, onCruise, onLost, onSkyDate, onOrbitEnd, onObserved, onObservedClock, onPass, onRover}) {
+export function startSpace({canvas, portraits, finder, onTrack, labels, checkins, records, epoch, priority, onSelect, onHover, onVantage, onMonths, onSolar, onReady, onCruise, onLost, onSkyDate, onObserved, onObservedClock, onPass, onRover}) {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ canvas, antialias:true, powerPreference:'high-performance', alpha:false });
@@ -142,9 +143,10 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   let ultraviolet=false, lastSolarSource;
   const recordCamera=createRecordCamera();
   let physicalSpacing=false, spacingBlend=0;
-  let groundTrack=false;
+  let groundTrack=true;
   let roverSite=null, roverActive=false;
-  let orbitalDays=0, orbitalPlaying=false, reportedDate='';
+  const solarClock=createOrbitClock();
+  let orbitalDay=day, orbitalPlaying=false, simulated=false, reportedDate='', chartAmount=0;
   const overview=Object.fromEntries(Object.entries(viewPresets).map(([mode,view])=>[mode,{...view}]));
   let {yaw,pitch,distance}=overview.study;
   const subjectViews = new Map();
@@ -484,10 +486,6 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     if(cruising)cruisePhase=(cruisePhase+dt*.13)%(Math.PI*4);
     if (!motion.matches) time+=dt;
     metrics.record(milliseconds);
-    if(orbitalPlaying) {
-      orbitalDays=Math.min(365,orbitalDays+dt*7);
-      if(orbitalDays===365) {orbitalPlaying=false;onOrbitEnd();}
-    }
     let replayFinished=false;
     if(observedReplay?.playing) {
       const replay=observedReplay;
@@ -509,20 +507,33 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       if(t===1){memoryTransition=null;replayFinished=true;}
     }
     const baseDay=lunarStamp!=null ? tdbFromUtc(lunarStamp) : pass ? tdbFromUtc(pass.stamp) : usesArchiveDate ? epochDay+dateOffset : observedReplay ? tdbFromUtc(observedReplay.stamp) : tdbDayNow();
-    const preferredDay=trailVisible ? (trail.day ?? baseDay) : baseDay+orbitalDays;
+    const preferredDay=trailVisible ? (trail.day ?? baseDay) : baseDay;
     const progress=controller.progressAfter(dt);
     const snap=motion.matches || snapNextFrame;
     if(passShift!=null && controller.flying)day=THREE.MathUtils.lerp(passShift,preferredDay,progress);
     else if(snap || observedReplay || pass || lunarStamp!=null)day=preferredDay;
     else if(crossing?.date!=null)day=THREE.MathUtils.lerp(crossing.date,preferredDay,progress);
     else day=THREE.MathUtils.damp(day,preferredDay,6,dt);
-    if(orbitalDays>0 || reportedDate) {
-      const date=orbitalDays>0 ? orbitCalendarDate(day) : '';
-      if(date!==reportedDate) {
+    const inChart=active==='map' && !usesArchiveDate;
+    const clock=solarClock.tick(day,dt,inChart && !controller.flying,motion.matches);
+    const wasPlaying=orbitalPlaying;
+    orbitalPlaying=clock.playing;
+    simulated=clock.simulated;
+    if(simulated || chartAmount===0)orbitalDay=clock.day;
+    if(inChart && !controller.flying) {
+      const date=simulated ? orbitCalendarDate(orbitalDay) : '';
+      if(date!==reportedDate || wasPlaying!==orbitalPlaying) {
         reportedDate=date;
-        updateGuides(date ? day : baseDay);
-        onSkyDate(date);
+        updateGuides(simulated ? orbitalDay : day);
+        onSkyDate(date,orbitalPlaying);
       }
+    }
+    chartAmount=inChart && simulated ? 1 : blend('chart',chartAmount,0,6);
+    if(!inChart)reportedDate=null;
+    if(chartAmount===0 && (!inChart || !simulated)) {
+      solarClock.leave();
+      simulated=false;
+      orbitalDay=day;
     }
     const targetScale=mapMode==='exact'&&active==='map' ? 1 : 0;
     function blend(key,current,goal,rate) {
@@ -542,7 +553,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     const targetPerspective=(guides.has(nearby)||nearby==='exam') ? 1 : 0;
     if(targetPerspective) perspectiveFocus=nearby;
     perspective=blend('perspective',perspective,targetPerspective,5);
-    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveVisible && !observedReplay && lunarStamp==null && (!pass||pass.live) && orbitalDays===0,atlas,atlasBlend,crossing?.anchor,chartVisibility);
+    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveVisible && !observedReplay && lunarStamp==null && (!pass||pass.live),atlas,atlasBlend,crossing?.anchor,chartVisibility,orbitalDay,chartAmount);
     const spectrum=planets.bodies.get('exam').globe.material.uniforms.ultraviolet;
     const modeTarget=active==='exam'&&ultraviolet ? 1 : 0;
     spectrum.value=snap ? modeTarget : THREE.MathUtils.damp(spectrum.value,modeTarget,8,dt);
@@ -555,13 +566,13 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     const studyVisible=!pass&&chartVisibility>0&&(studyMarkers || usesArchiveDate || satellites.bodies.has(active)) && inSpace && scaleBlend<.26 && !tracked && !roverActive;
     if(studyVisible && !archiveVisible && !motion.matches)studyDrift+=dt/420;
     satellites.draw(studyTime(),active,studyVisible,perspectiveFocus,perspective,atlasBlend,highlighted,chartVisibility);
-    const stamp=lunarStamp ?? observedReplay?.stamp ?? utcFromTdb(day);
+    const stamp=lunarStamp ?? observedReplay?.stamp ?? utcFromTdb(inChart && simulated && mapMode!=='study'?orbitalDay:day);
     const targetSpacing=physicalSpacing && guides.has(active) && !archiveVisible ? 1 : 0;
     spacingBlend=motion.matches ? targetSpacing : THREE.MathUtils.lerp(spacingBlend,targetSpacing,1-Math.exp(-dt*4));
     if(Math.abs(spacingBlend-targetSpacing)<.002)spacingBlend=targetSpacing;
     const displayObservations=!archiveVisible&&atlasBlend<.15;
     const earthView=Boolean(pass)||(active==='home'&&!controller.flying);
-    observed.update(stamp,day,nearby,(inSpace||earthView)&&displayObservations,scaleBlend>.95,tracked,
+    observed.update(stamp,simulated && inChart ? orbitalDay : day,nearby,(inSpace||earthView)&&displayObservations,scaleBlend>.95,tracked,
       earthView?1:spacingBlend,groundTrack,earthView);
     if(earthView) {
       const earth=planets.bodies.get('english');
@@ -880,6 +891,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     schedule();
   }
   const handleMotion = ()=>{
+    solarClock.motionChanged();
     if(motion.matches)controller.skip();
     setCruise(!motion.matches);
   };
@@ -1019,7 +1031,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     if(anchor && mapMode==='study' && body.entry.subject && other!=='home') {
       anchor.atlasSun={position:planets.bodies.get('exam').position,placement:atlas.get('exam').position};
     }
-    crossing={atlas:atlasBlend,scale:scaleBlend,perspective,trail:trailBlend,
+    crossing={atlas:atlasBlend,scale:scaleBlend,perspective,trail:trailBlend,chart:chartAmount,
       date:id==='trail' || trailBlend>0 ? day : null,
       anchor:anchor && mapMode==='study' ? key : null};
     snapNextFrame=motion.matches||!didRender;
@@ -1044,7 +1056,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       if(usesArchiveDate && tracked){tracked=null;resetObservedClock();}
       if(usesArchiveDate && roverActive){roverActive=false;onRover();}
       dateOffset=cutoff ? orbitDay(cutoff)-epochDay : 0;
-      updateGuides(usesArchiveDate ? epochDay+dateOffset : tdbDayNow());
+      updateGuides(usesArchiveDate ? epochDay+dateOffset : simulated ? orbitalDay : tdbDayNow());
       satellites.filter(cutoff,group,ids); schedule();
     },
     studyMarkers(value){
@@ -1165,7 +1177,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
         highlighted=null;
         hover.set(0,0);
         if(!motion.matches) {
-          crossing={atlas:atlasBlend,scale:scaleBlend,perspective,trail:trailBlend};
+          crossing={atlas:atlasBlend,scale:scaleBlend,perspective,trail:trailBlend,chart:chartAmount};
           controller.switchChart(overviewPose,onArrival);
         } else onArrival();
       }
@@ -1186,13 +1198,13 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       schedule();
     },
     ephemeris() {
-      return {stamp:utcFromTdb(day),objects:[...guides.keys()].map((id)=>{
+      return {stamp:utcFromTdb(orbitalDay),objects:[...guides.keys()].map((id)=>{
         const body=planets.bodies.get(id);
         return {id,distance:body.distanceAU,horizons:body.ephemeris.horizons===true};
       })};
     },
-    playOrbit(value){if(value&&orbitalDays===365)orbitalDays=0;orbitalPlaying=value;schedule();},
-    resetOrbit(){orbitalPlaying=false;orbitalDays=0;schedule();},
+    playOrbit(value){solarClock.play(value,day);schedule();},
+    resetOrbit(){solarClock.live();schedule();},
     distanceToSun(id){return planets.bodies.get(id)?.distanceAU;},
     skip(){snapNextFrame=true;controller.skip();schedule();},
     projectionDate(id){return planets.projectionDate(id);},
@@ -1204,7 +1216,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
         position:camera.position.toArray(), rotation:camera.quaternion.toArray(), pixelWidth:canvas.width,pixelHeight:canvas.height,
         gpu, antialias:gl.getContextAttributes()?.antialias, satellites:satellites.bodies.size, visibleSatellites:satellites.count(),
         drawCalls:renderer.info.render.calls, renderResources:{...renderer.info.memory}, scaleBlend, atlasBlend, trailBlend, mapMode,
-        distanceRings:distanceRings.visible };
+        distanceRings:distanceRings.visible, orbitalPlaying, simulated, orbitalDay, chartAmount };
       if(options.subject) {
         const point=new THREE.Vector3();
         report.targets=[...satellites.bodies.values()].filter((body)=>body.visible&&body.record.subject===options.subject).map((body)=>{

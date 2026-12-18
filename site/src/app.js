@@ -1,3 +1,4 @@
+import { orbitRate } from './space/orbit-clock.js';
 import { prepareGraphics } from './space/graphics-start.js';
 import { createAtlasPreview } from './atlas-preview.js';
 import { Archive } from './archive.js';
@@ -41,7 +42,6 @@ let drawerContext='';
 let recordCloseHash='';
 let scoresVisible=false;
 let localStudy=true;
-let cinemaStudy=false;
 let mapMode='study';
 let pendingAction, pendingArchive;
 let orbitalPlaying=false;
@@ -109,7 +109,7 @@ function filterSpace() {
   const ids=filteredMap ? new Set(mapRecords.map(({id})=>id))
     : scope ? new Set(store.practices.filter((record)=>matches(record,{...scope,subject})).map(({id})=>id)) : null;
   graphics?.filter(cutoff,scope?.series || '',ids);
-  const showStudy=mapMode==='cinema' ? cinemaStudy : localStudy;
+  const showStudy=localStudy;
   const visible=map ? mapMode==='study' : Boolean(subject && (showStudy || scoresVisible || cutoff));
   graphics?.studyMarkers(visible);
   const compare=scoresVisible && Boolean(places.get(state)?.subject);
@@ -174,9 +174,25 @@ function updateMapCaption() {
   const caption=mapMode==='exact' ? 'JPL 星历 · 同一尺度 · 光点辅助定位'
     : mapMode==='study' ? '示意布局 · 非等比' : 'JPL 星历 · 观测比例';
   $('chart-title').textContent=mapMode==='study' ? '学习星图' : '11408 星图';
-  $('map-scale').textContent=mapMode==='study' && !cutoff ? caption : `${date} · ${caption}`;
-  $('orbit-clock').hidden=state!=='map' || mapMode!=='exact' || timeline?.open || !graphics;
-  if(!$('orbit-clock').hidden)updateEphemeris();
+  $('map-scale').textContent=cutoff ? `${date} · ${caption}` : caption;
+  const clock=$('orbit-clock');
+  clock.hidden=state!=='map' || target!=='map' || timeline?.open || !graphics;
+  if(clock.hidden)return;
+  const holder=mapMode==='study' ? $('chart-copy') : $('expedition');
+  if(clock.parentElement!==holder)holder.append(clock);
+  $('ephemeris-panel').hidden=mapMode!=='exact';
+  $('orbit-date').dateTime=date;
+  $('orbit-date').textContent=orbitalDate ? date.replaceAll('-','.') : '实时';
+  $('orbit-date').title=orbitalDate ? '模拟公转日期 · 北京时间' : '当前时刻';
+  $('orbit-date').setAttribute('aria-label',orbitalDate ? '模拟公转日期 '+date : '当前时刻');
+  const button=$('orbit-play');
+  const action=orbitalPlaying ? '暂停公转' : '播放公转';
+  button.setAttribute('aria-pressed',String(orbitalPlaying));
+  button.setAttribute('aria-label',action);
+  button.title=action;
+  button.textContent=orbitalPlaying ? `公转 · ${orbitRate} 天/秒` : orbitalDate ? '继续公转' : '演示公转';
+  $('orbit-reset').hidden=orbitalPlaying || !orbitalDate;
+  if(mapMode==='exact')updateEphemeris();
 }
 
 function updateEphemeris() {
@@ -234,7 +250,6 @@ function setMapMode(value) {
   }
   mapMode=value;
   document.body.dataset.mapMode=value;
-  if(value!=='exact')setOrbitalPlayback(false,true);
   if(value!=='study' && timeline.open)timeline.close();
   for(const [name,id] of [['study','study-view'],['cinema','cinema-view'],['exact','scale-view']]) {
     $(id).setAttribute('aria-pressed',String(name===value));
@@ -246,19 +261,6 @@ function setMapMode(value) {
   for(const [id,label] of labels)label.textContent=value==='study' ? places.get(id).name : physicalNames[id] || places.get(id).name;
   showCinemaControls(state);
   filterSpace();
-}
-
-function setOrbitalPlayback(playing, reset=false) {
-  orbitalPlaying=playing;
-  if(reset) {
-    orbitalDate='';
-    $('orbit-reset').hidden=true;
-    graphics?.resetOrbit();
-  } else graphics?.playOrbit(playing);
-  $('orbit-play').textContent=playing ? '暂停公转' : '播放公转';
-  $('orbit-play').setAttribute('aria-pressed',String(playing));
-  if(playing) $('orbit-reset').hidden=false;
-  updateMapCaption();
 }
 
 function observationGroups(subject,ids) {
@@ -422,7 +424,7 @@ function applyState(id) {
 function fly(id,{writeHistory=true,onArrival}={}) {
   if(journal?.select(id))return;
   if(!store || (id!=='home' && id!=='map' && !places.has(id) && !byTarget.has(id)))return;
-  if(id!=='map' && (orbitalPlaying||orbitalDate)) setOrbitalPlayback(false,true);
+  if(id!=='map'){orbitalPlaying=false;orbitalDate='';}
   const record=byTarget.get(id);
   if (record && cutoff && (!workDate(record) || workDate(record)>cutoff)) timeline.close();
   if (record && !matches(record,scopes.get(record.subject) || {})) scopes.delete(record.subject);
@@ -540,7 +542,6 @@ document.addEventListener('click',(event)=>{
 });
 $('history-toggle').onclick=()=>whenReady(()=>{
   if(timeline.open) {timeline.close();return;}
-  setOrbitalPlayback(false,true);
   setMapMode('study');
   timeline.show();
   if(target==='home') fly('map');
@@ -562,8 +563,8 @@ $('quiet-observation').onclick=()=>setQuietObservation(true);
 $('exit-observation').onclick=()=>setQuietObservation(false);
 $('ephemeris-panel').addEventListener('toggle',updateEphemeris);
 $('distance-rings').onchange=(event)=>graphics?.distanceRings(event.currentTarget.checked);
-$('orbit-play').onclick=()=>setOrbitalPlayback(!orbitalPlaying);
-$('orbit-reset').onclick=()=>setOrbitalPlayback(false,true);
+$('orbit-play').onclick=()=>graphics?.playOrbit(!orbitalPlaying);
+$('orbit-reset').onclick=()=>graphics?.resetOrbit();
 document.addEventListener('keydown',(event)=>{
   if(!archive || archive.dialog.open || $('live-observation').open)return;
   if(event.key==='Escape' && quietObservation) {
@@ -772,9 +773,8 @@ $('observed-spacing').onclick=(event)=>{
   graphics?.physicalSpacing(exact);
 };
 function toggleStudy() {
-  const show=!(mapMode==='cinema' ? cinemaStudy : localStudy) && !scoresVisible;
-  if(mapMode==='cinema')cinemaStudy=show;
-  else localStudy=show;
+  const show=!localStudy && !scoresVisible;
+  localStudy=show;
   if(!show) {
     scoresVisible=false;
     $('score-view').setAttribute('aria-pressed','false');
@@ -821,7 +821,6 @@ async function run() {
     onVisibility(paused,detail){
       $('records-entry').setAttribute('aria-expanded',String(paused));
       timeline.suspend(paused);
-      if(paused && orbitalPlaying)setOrbitalPlayback(false);
       if(paused)graphics?.pauseObserved();
       graphics?.inspect(Boolean(detail));
       graphics?.pause(paused&&!detail);
@@ -903,8 +902,7 @@ async function run() {
         control.textContent=value ? '暂停巡航' : '开启巡航';
       },
       onLost:showFallback,
-      onSkyDate(date){orbitalDate=date;updateMapCaption();},
-      onOrbitEnd(){setOrbitalPlayback(false);},
+      onSkyDate(date,playing){orbitalDate=date;orbitalPlaying=playing;updateMapCaption();},
       onObserved:renderObserved,
       onObservedClock:updateObservedClock,
       onPass:reportPass,

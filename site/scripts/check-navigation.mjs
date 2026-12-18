@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { textureSlot } from '../src/space/texture-slot.js';
 import {atlasPick,frontSurface} from '../src/space/selection.js';
+import { createOrbitClock, orbitRate } from '../src/space/orbit-clock.js';
 import { activity } from '../src/atlas-preview.js';
 import { Flight, pose } from '../src/space/flight.js';
 import { createHorizonCamera, positionAtlas } from '../src/space/compositions.js';
@@ -386,4 +387,28 @@ console.log('核验窄屏四目标同时定位，避让导航、档案与相邻�
   body.entry.rings=true;
   assert.equal(frontSurface(ray,bodies).id,null);
   console.log('核验前景记录点、行星背面遮挡、触屏优先级与土星极区拾取');
+}
+
+{
+  for(const hz of [30,60,165]) {
+    const clock=createOrbitClock();
+    assert.equal(clock.tick(day,1,false,false).simulated,false);
+    let orbit;
+    for(let i=0;i<hz*60;i++)orbit=clock.tick(day,1/hz,true,false);
+    close(orbit.day,day+60*orbitRate);
+    assert(orbit.playing);
+    clock.play(false,day);
+    close(clock.tick(day+1,1,true,false).day,orbit.day);
+    clock.play(true,day);
+    close(clock.tick(day+1,1,true,false).day,orbit.day+orbitRate);
+    clock.live();
+    close(clock.tick(day+2,1,true,false).day,day+2);
+    clock.motionChanged();
+    assert.equal(clock.tick(day,1,true,true).playing,false);
+    clock.play(true,day);
+    assert(clock.tick(day,1,true,true).playing);
+    clock.leave();
+    assert.equal(clock.tick(day,1,false,false).simulated,false);
+  }
+  console.log('核验公转自动开始、跨年连续播放、暂停、恢复实时与减少动态效果');
 }

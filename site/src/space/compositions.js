@@ -37,7 +37,7 @@ export function positionAtlas(layout,bodies,aspect,fieldOfView,height) {
   for(const [id,[x,fraction,depth,angularSize]] of Object.entries(guide)) {
     const body=bodies.get(id);
     const span=depth*aperture;
-    const entry=layout.get(id) ?? {position:new THREE.Vector3(),scale:1};
+    const entry=layout.get(id) ?? {position:new THREE.Vector3(),center:new THREE.Vector3(),scale:1};
     const compact=!narrow && height<=520;
     const tablet=!narrow && aspect*height<=700 && !compact;
     const horizontal=compact && id==='math' ? -.214 : x;
@@ -45,9 +45,24 @@ export function positionAtlas(layout,bodies,aspect,fieldOfView,height) {
       (compact ? fraction*.78+.082 : tablet ? fraction*.83+.089 : fraction) + (id==='logs' && height<=800 ? .091 : 0);
     const fit=narrow ? Math.max(.34,Math.min(1,aspect/.48,available/height/.62)) : Math.min(compact || tablet ? .89 : 1,aspect/1.46);
     entry.position.set(horizontal*span*aspect,y*span,atlasDistance-depth).applyAxisAngle(atlasUp,atlasHeading);
+    entry.center.copy(entry.position);
+    // The atlas compresses each orbit into its own neighbourhood. Use
+    // actual heliocentric displacements, not free-running sinusoids.
+    const amplitude=narrow?.010:compact||tablet?.009:.022;
+    entry.reach=span*amplitude;
+    entry.aspect=aspect;
     entry.scale=angularSize*span*2*fit/body.entry.radius;
     layout.set(id,entry);
   }
+}
+
+const shift=new THREE.Vector3();
+export function displaceAtlas(entry,position,reference,weight) {
+  entry.position.copy(entry.center);
+  if(!weight)return;
+  shift.subVectors(position,reference).multiplyScalar(entry.reach*weight/position.semiMajorAU);
+  entry.position.add(shift.set(shift.x*entry.aspect,shift.y-.58*shift.z,.94*shift.z)
+    .applyAxisAngle(atlasUp,atlasHeading));
 }
 
 export function createHorizonCamera() {

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds, tdbFromUtc, utcFromTdb } from './ephemeris.js';
 import { alignSphere, sampleEarthFrame } from './frames.js';
 import { releaseModel } from './models.js';
+import { displaceAtlas } from './compositions.js';
 import { createUploader } from './upload.js';
 import { textureDecoder } from './decoder.js';
 import { textureSlot } from './texture-slot.js';
@@ -1104,7 +1105,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     },
     projectionDate(id){return id==='english' ? bodies.get(id).cloudDate : id==='exam' ? bodies.get(id).solarDate : null;},
     load,
-    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useRecentObservations=true, atlas=null, blend=0, anchor=null, chartVisibility=1) {
+    update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useRecentObservations=true, atlas=null, blend=0, anchor=null, chartVisibility=1, chartDay=days, chartAmount=0) {
       const earth=bodies.get('english');
       const now=Date.now();
       const snapshot=useRecentObservations && cloudSnapshot?.expires>now ? cloudSnapshot : null;
@@ -1134,8 +1135,21 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         if(body.stationModel)body.stationModel.rotation.set(.32,time*.055+.96,.24);
         const physical=physicalBodies[entry.id];
         if (physical) {
-          const precise=ephemerisAt(entry.id,days);
+          const real=ephemerisAt(entry.id,days);
+          const precise=chartAmount>0 ? ephemerisAt(entry.id,chartDay) : real;
+          if(atlas?.has(entry.id))displaceAtlas(atlas.get(entry.id),precise,real,chartAmount);
+          // Return to the live orbit along the short arc, not by winding
+          // backwards through every simulated revolution on approach.
+          if(chartAmount>0 && chartAmount<1) {
+            orbitRay.copy(real);
+            atlasRay.copy(precise);
+            const length=THREE.MathUtils.lerp(orbitRay.length(),atlasRay.length(),chartAmount);
+            atlasRotation.setFromUnitVectors(orbitRay.normalize(),atlasRay.normalize());
+            orbitRay.applyQuaternion(rayRotation.identity().slerp(atlasRotation,chartAmount)).multiplyScalar(length);
+            Object.assign(precise,{x:orbitRay.x,y:orbitRay.y,z:orbitRay.z});
+          }
           body.ephemeris=precise;
+          body.lightOrigin.set(-real.x,-real.y,-real.z);
           body.distanceAU=Math.hypot(precise.x,precise.y,precise.z);
           const scale=THREE.MathUtils.lerp(physical.displayAxis/precise.semiMajorAU,chartUnitsPerAU,trueScale);
           position.set(precise.x*scale,precise.y*scale,precise.z*scale);
@@ -1152,7 +1166,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
           orbitRay.set(-x,-y,-z).normalize();
           // Flight framing and companion placement always use the final,
           // physical direction, even during a departure from the atlas.
-          body.lightOrigin.copy(orbitRay).multiplyScalar(24).add(position);
+          body.lightOrigin.setLength(24).add(position);
           if(placement) {
             // The atlas is a staged system. Rotate the source back onto
             // the ephemeris vector during flight without crossing zero.

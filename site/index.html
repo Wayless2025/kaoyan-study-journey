@@ -210,9 +210,11 @@
       <p id="observed-spacing-note">默认压缩远距，小天体和航天器适当放大。真实间距使用与主行星一致的距离比例。</p>
     </details>
     <div id="orbit-clock" class="orbit-clock" hidden>
-      <button type="button" id="orbit-play" class="quiet" aria-pressed="false">播放公转</button>
-      <button type="button" id="orbit-reset" class="quiet" hidden>回到基准日</button>
-      <p>1 秒模拟 7 天</p>
+      <div class="orbit-readout">
+        <button type="button" id="orbit-play" class="quiet" aria-pressed="false" aria-label="播放公转">公转</button>
+        <time id="orbit-date"></time>
+        <button type="button" id="orbit-reset" class="quiet" hidden>实时</button>
+      </div>
       <details id="ephemeris-panel" class="ephemeris-panel">
         <summary>星历与距离</summary>
         <div class="ephemeris-content">

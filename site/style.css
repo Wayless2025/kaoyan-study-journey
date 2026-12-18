@@ -1042,3 +1042,24 @@ body[data-map-mode="study"] .chart-copy #chart-count { color:#ddd5c9; letter-spa
 @media(prefers-reduced-motion:reduce) {
   .atlas-reading { animation:none; }
 }
+
+/* A single clock follows the selected chart. */
+.orbit-readout { display:flex; align-items:center; gap:.64rem; line-height:1.2; color:#bdc7d4; font: .75rem/1.3 var(--display); }
+.orbit-readout time { font-variant-numeric:tabular-nums; color:#b2bece; }
+#orbit-clock .quiet { font:inherit; min-height:32px; padding:.15rem 0; white-space:nowrap; }
+#orbit-clock #orbit-play { display:inline-flex; align-items:center; gap:.48em; color:#e2c49e; }
+#orbit-play::before { content:""; border-left:6px solid; border-block:4px solid transparent; }
+#orbit-play[aria-pressed="true"]::before { width:3px; height:.78em; border-block:none; border-inline:2px solid; }
+#orbit-clock #orbit-reset { color:#eee4d5; text-decoration:underline; text-underline-offset:3px; }
+#chart-copy .orbit-clock { position:static; pointer-events:auto; text-align:left; }
+#chart-copy[data-preview] .orbit-clock { pointer-events:none; }
+body[data-map-mode="exact"] #map-scale { max-width:20em; }
+@media(max-width:700px),(max-height:700px) {
+  .orbit-readout { font-size:.65rem; gap:.42rem; }
+  #orbit-clock .quiet { min-height:26px; }
+}
+@media(max-height:690px) {
+  #chart-copy .orbit-readout { font-size:.61rem; }
+  #chart-copy .orbit-clock .quiet { min-height:22px; }
+  body[data-map-mode="study"] #chart-copy:has(.orbit-clock:not([hidden])) .map-scale { display:none; }
+}
