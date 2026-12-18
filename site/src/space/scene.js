@@ -143,7 +143,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   let ultraviolet=false, lastSolarSource;
   const recordCamera=createRecordCamera();
   let physicalSpacing=false, spacingBlend=0;
-  let groundTrack=true;
+  let quiet=false;
   let roverSite=null, roverActive=false;
   const solarClock=createOrbitClock();
   let orbitalDay=day, orbitalPlaying=false, simulated=false, reportedDate='', chartAmount=0;
@@ -563,7 +563,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       if(source!==lastSolarSource){lastSolarSource=source;onSolar(source,ultraviolet);}
     }
     const inSpace=active!=='home' || controller.flying;
-    const studyVisible=!pass&&chartVisibility>0&&(studyMarkers || usesArchiveDate || satellites.bodies.has(active)) && inSpace && scaleBlend<.26 && !tracked && !roverActive;
+    const studyVisible=!pass&&chartVisibility>0&&(!quiet && (studyMarkers || usesArchiveDate) || satellites.bodies.has(active)) && inSpace && scaleBlend<.26 && !tracked && !roverActive;
     if(studyVisible && !archiveVisible && !motion.matches)studyDrift+=dt/420;
     satellites.draw(studyTime(),active,studyVisible,perspectiveFocus,perspective,atlasBlend,highlighted,chartVisibility);
     const stamp=lunarStamp ?? observedReplay?.stamp ?? utcFromTdb(inChart && simulated && mapMode!=='study'?orbitalDay:day);
@@ -573,7 +573,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     const displayObservations=!archiveVisible&&atlasBlend<.15;
     const earthView=Boolean(pass)||(active==='home'&&!controller.flying);
     observed.update(stamp,simulated && inChart ? orbitalDay : day,nearby,(inSpace||earthView)&&displayObservations,scaleBlend>.95,tracked,
-      earthView?1:spacingBlend,groundTrack,earthView);
+      earthView?1:spacingBlend,!quiet,earthView);
     if(earthView) {
       const earth=planets.bodies.get('english');
       sunlight.position.copy(earth.lightOrigin).sub(earth.position).setLength(100000).add(earth.position);
@@ -962,7 +962,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     const item=observed.entries.get(tracked);
     const earthSatellite=item?.info.parent==='english' && item.info.artificial;
     onObservedClock(item ? {id:tracked,name:item.info.name,phase:item.phase,speed:item.speed,rate:observedRate(item),distance:item.distance,
-      earthSatellite,groundTrack,memory:memoryStamp!=null,...observedReplay} : null);
+      earthSatellite,memory:memoryStamp!=null,...observedReplay} : null);
   }
 
   function observedRate(item) {
@@ -1146,7 +1146,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       if(tracked)controller.start(()=>desired(active),()=>{},motion.matches,clearance);
       schedule();
     },
-    groundTrack(){groundTrack=!groundTrack;reportObservedClock();schedule();},
+    quiet(value){quiet=value;schedule();},
     roverSite(){return roverSite ? {...roverSite,active:roverActive} : null;},
     focusRover(){
       if(!roverSite || active!=='politics' || usesArchiveDate)return;
@@ -1230,6 +1230,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
           id,name:item.info.name,distanceKm:item.distance,position:item.group.position.toArray(),ndc:item.group.position.clone().project(camera).toArray(),
           ...(id==='moon' ? {colorWidth:item.mesh.material.uniforms.albedo.value?.image.width,
             terrainWidth:item.mesh.material.uniforms.terrain.value?.image.width,faces:item.mesh.geometry.index.count/3} : {}),
+          arcPoints:item.guide.visible ? item.guide.geometry.drawRange.count : 0,
           officialModel:Boolean(item.model), atmosphere:Boolean(item.haze?.visible), sunVisible:item.solarVisibility,
         }));
         report.catalogueStars=stars.count();

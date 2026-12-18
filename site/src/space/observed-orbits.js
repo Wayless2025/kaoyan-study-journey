@@ -239,7 +239,10 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     if(info.shape)mesh.scale.set(...info.shape);
     group.visible=false;
     world.add(group);
-    const guide=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:'#aebfd4',opacity:.28,transparent:true}));
+    const guide=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({
+      color:'#baccdf',opacity:.32,transparent:true,vertexColors:true,depthWrite:false,
+    }));
+    guide.geometry.setAttribute('color',new THREE.BufferAttribute(new Float32Array(97*4),4));
     guide.geometry.setAttribute('position',new THREE.BufferAttribute(new Float32Array(97*3),3));
     guide.geometry.setDrawRange(0,0);
     guide.visible=false;
@@ -300,7 +303,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     if(item.haze)item.haze.material.uniforms.solarVisibility.value=transmission;
   }
 
-  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing, showGround, fromEarth=false) {
+  function update(stamp, days, parent, visible, exact, tracked, physicalSpacing, showGuides, fromEarth=false) {
     const moonlight=planets.get('english').globe.material.uniforms.moonlight.value;
     moonlight.set(0,0,0);
     for(const item of entries.values()) {
@@ -308,7 +311,8 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       const body=planets.get(info.parent);
       const data=sample(info.id,stamp);
       group.visible=visible && (!fromEarth || info.id==='moon') && (parent===info.parent || parent==='map') && interpolateObserved(data,stamp,vector,velocity);
-      guide.visible=group.visible && parent===info.parent && tracked===info.id && !exact;
+      const focused=tracked===info.id;
+      guide.visible=showGuides && group.visible && parent===info.parent && (!tracked || focused) && !exact && !fromEarth;
       if(!guide.visible)item.trailStep=null;
       if(!group.visible)continue;
       if(!(item.retryAt>performance.now()))detail(item);
@@ -346,11 +350,21 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
         haze.visible=tracked===info.id && !exact;
         haze.material.uniforms.radius.value=radius;
       }
-      const step=Math.floor(stamp/300);
+      // An unselected object leaves a short fading arc of its actual
+      // positions. The focused view adds the available forward segment.
+      const step=Math.floor(stamp/(focused ? 300 : Math.min(120,info.period*3.6)));
+      if(item.focused!==focused) {
+        item.focused=focused;
+        item.trailStep=null;
+        const tint=guide.geometry.attributes.color;
+        for(let i=0;i<=96;i++)tint.setXYZW(i,1,1,1,focused?.85:Math.pow(i/96,1.55));
+        tint.needsUpdate=true;
+      }
       if(guide.visible && (item.trailStep!==step || item.trailSpacing!==physicalSpacing)) {
         if(item.trailStep!==step) {
           const [from,to]=segmentBounds(data,stamp);
-          const start=Math.max(from,stamp-info.period*1800), end=Math.min(to,stamp+info.period*1800);
+          const start=Math.max(from,stamp-info.period*(focused ? 1800 : 372));
+          const end=focused ? Math.min(to,stamp+info.period*1800) : stamp;
           item.trail=[];
           item.trailFirst=start;
           item.trailLast=end;
@@ -370,10 +384,17 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
         attribute.needsUpdate=true;
         item.trailSpacing=physicalSpacing;
       }
+      if(guide.visible && !focused && item.trail.length) {
+        // Pin the tail to the interpolated current position between samples.
+        previous.subVectors(group.position,body.position);
+        const attribute=guide.geometry.attributes.position;
+        attribute.setXYZ(item.trail.length-1,previous.x,previous.y,previous.z);
+        attribute.needsUpdate=true;
+      }
       guide.position.copy(body.position);
     }
     const target=entries.get(tracked);
-    ground.visible=Boolean(showGround && target?.guide.visible && target.info.artificial && target.info.parent==='english');
+    ground.visible=Boolean(target?.guide.visible && target.info.artificial && target.info.parent==='english');
     if(ground.visible)drawGroundTrack(target,stamp);
   }
 

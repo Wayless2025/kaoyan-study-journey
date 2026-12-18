@@ -40,8 +40,6 @@ let state='home', target='home', pending=0, cutoff='';
 let store, archive, timeline, journal, byTarget;
 let drawerContext='';
 let recordCloseHash='';
-let scoresVisible=false;
-let localStudy=true;
 let mapMode='study';
 let pendingAction, pendingArchive;
 let orbitalPlaying=false;
@@ -109,28 +107,27 @@ function filterSpace() {
   const ids=filteredMap ? new Set(mapRecords.map(({id})=>id))
     : scope ? new Set(store.practices.filter((record)=>matches(record,{...scope,subject})).map(({id})=>id)) : null;
   graphics?.filter(cutoff,scope?.series || '',ids);
-  const showStudy=localStudy;
-  const visible=map ? mapMode==='study' : Boolean(subject && (showStudy || scoresVisible || cutoff));
-  graphics?.studyMarkers(visible);
-  const compare=scoresVisible && Boolean(places.get(state)?.subject);
-  const cohorts=compare ? observationGroups(subject,ids) : [];
+  const local=Boolean(places.get(state)?.subject);
+  const cohorts=local ? observationGroups(subject,ids) : [];
   const series=$('score-series');
-  const comparable=cohorts.find(({group})=>group===scoreChoices.get(subject)) ?? cohorts[0];
-  series.hidden=!cohorts.length;
-  if(cohorts.length) {
-    series.replaceChildren(...cohorts.map(({group,label,count})=>{
-      const option=el('option',`${label} · ${count} 条`);
-      option.value=group;
-      return option;
-    }));
-    series.value=comparable.group;
+  const choice=scoreChoices.get(subject);
+  const plain=choice==='all' || choice==='off';
+  const comparable=plain ? null : cohorts.find(({group})=>group===choice) ?? cohorts[0];
+  series.hidden=!local;
+  if(local) {
+    series.replaceChildren(...cohorts.map(({group,label,count})=>
+      new Option(`得分率 · ${label} · ${count} 条`,group)),
+      new Option('全部学习标记','all'),new Option('隐藏学习标记','off'));
+    series.value=comparable?.group ?? (plain ? choice : 'all');
+    series.title=series.selectedOptions[0].textContent;
+    $('score-label').textContent=comparable ? comparable.short+' · 得分率' : series.title;
     series.onchange=()=>{scoreChoices.set(subject,series.value);filterSpace();};
   }
+  const visible=map ? mapMode==='study' : Boolean(subject && choice!=='off');
+  graphics?.studyMarkers(visible);
   graphics?.scoreGroup(comparable?.group);
-  $('score-key').hidden=!compare;
-  if(compare) $('score-key').textContent=comparable
-    ? '得分率从蓝色到金色对应 0–100%。灰色为其他记录。'
-    : '当前筛选下没有两条以上同类同满分的练习。';
+  $('score-key').hidden=!comparable;
+  if(comparable)$('score-key').textContent='蓝色 0%　金色 100%　灰色为其他记录';
   const {total,mapped}=recordCounts(store.practices,cutoff);
   const visibleCount=filteredMap ? recordCounts(mapRecords,cutoff).mapped : mapped;
   if(map && mapMode==='study')atlasPreview.prepare(store,mapRecords,cutoff,places);
@@ -145,7 +142,6 @@ function filterSpace() {
     : `${total} 条记录 · ${mapped} 条已定位`) : '太阳系';
   const mapFilters=$('map-filters');
   if(mapFilters)mapFilters.hidden=mapMode!=='study';
-  $('local-study').setAttribute('aria-pressed',String(visible && !map));
   $('orbit-stories').hidden=Boolean(cutoff) || !graphics || state!=='english';
   $('observed-orbits').hidden=Boolean(cutoff) || !graphics || !places.get(state)?.subject;
   updateMapCaption();
@@ -235,6 +231,7 @@ function showCinemaControls(id) {
 
 function setQuietObservation(value) {
   quietObservation=value;
+  graphics?.quiet(value);
   document.body.toggleAttribute('data-quiet-observation',value);
   $('exit-observation').hidden=!value;
   if(value)$('sky').focus({preventScroll:true});
@@ -271,7 +268,7 @@ function observationGroups(subject,ids) {
       (cutoff && (!workDate(record)||workDate(record)>cutoff))) continue;
     const details=record.group.split(' · ').slice(1,-1).filter((part)=>part!==record.orbitGroup);
     const names=[record.orbitGroup,...new Set(details)];
-    const entry=counts.get(record.group) || {group:record.group,label:`${names.join(' · ')} / ${record.max} 分制`,count:0};
+    const entry=counts.get(record.group) || {group:record.group,short:record.orbitGroup+(record.secondPass?'二刷':''),label:`${names.join(' · ')} / ${record.max} 分制`,count:0};
     entry.count++;
     counts.set(record.group,entry);
   }
@@ -752,40 +749,23 @@ function updateObservedClock(clock) {
   const recorded=clock.stamp!=null;
   const complete=recorded && clock.stamp>=clock.end;
   const play=$('observed-play');
-  play.textContent=playing ? '暂停轨迹' : '播放轨迹';
+  play.textContent=playing ? '暂停推演' : recorded ? '继续推演' : '加速推演';
   play.setAttribute('aria-pressed',String(playing));
   play.disabled=complete;
   $('observed-reset').hidden=!recorded;
-  $('observed-ground').hidden=!clock.earthSatellite;
-  $('observed-ground').setAttribute('aria-pressed',String(clock.groundTrack));
   const rate=clock.rate%3600===0 ? '1 秒模拟 '+clock.rate/3600+' 小时' : '1 秒模拟 '+clock.rate/60+' 分钟';
   const time=recorded ? ' · 北京时间 '+orbitTime.format(new Date(clock.stamp*1000)) : '';
-  $('observed-time').textContent=rate+time+(complete ? ' · 已到星历段末尾' : '');
+  $('observed-time').textContent=recorded ? rate+time+(complete ? ' · 已到星历段末尾' : '')
+    : '当前时刻'+(clock.earthSatellite?' · 已显示地面航迹':'')+' · 推演时'+rate;
   $('observed-distance').textContent=clock.distance>0 ? '距主行星中心 '+distanceText.format(clock.distance)+' 公里' : '';
 }
 $('observed-play').onclick=()=>graphics?.playObserved();
 $('observed-reset').onclick=()=>graphics?.resetObserved();
-$('observed-ground').onclick=()=>graphics?.groundTrack();
 $('observed-spacing').onclick=(event)=>{
   const button=event.currentTarget;
   const exact=button.getAttribute('aria-pressed')!=='true';
   button.setAttribute('aria-pressed',String(exact));
   graphics?.physicalSpacing(exact);
-};
-function toggleStudy() {
-  const show=!localStudy && !scoresVisible;
-  localStudy=show;
-  if(!show) {
-    scoresVisible=false;
-    $('score-view').setAttribute('aria-pressed','false');
-  }
-  filterSpace();
-}
-$('local-study').onclick=toggleStudy;
-$('score-view').onclick=()=>{
-  scoresVisible=!scoresVisible;
-  $('score-view').setAttribute('aria-pressed',String(scoresVisible));
-  filterSpace();
 };
 
 function showFallback(){

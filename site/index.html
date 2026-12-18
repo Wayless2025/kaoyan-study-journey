@@ -169,9 +169,10 @@
       <p id="solar-source" class="metadata"></p>
     </div>
     <div id="observation" class="observation" hidden>
-      <button id="local-study" type="button" class="quiet" aria-pressed="false">学习标记</button>
-      <button id="score-view" type="button" class="quiet" aria-pressed="false">成绩观测</button>
-      <select id="score-series" aria-label="可比较的成绩系列" hidden></select>
+      <label class="series-control">
+        <span id="score-label" aria-hidden="true"></span>
+        <select id="score-series" aria-label="切换学习标记与得分率分组" aria-describedby="score-key" hidden></select>
+      </label>
       <p id="score-key" class="score-key" hidden></p>
     </div>
     <aside id="orbit-stories" aria-label="近地航天器与学习回顾" hidden>
@@ -193,7 +194,7 @@
       </div>
     </aside>
     <details id="observed-orbits" class="observed-orbits" hidden>
-      <summary>观测天体</summary>
+      <summary>观测设置</summary>
       <div id="observed-list"></div>
       <p id="pass-message" role="status" hidden></p>
       <p id="observed-distance-note" hidden></p>
@@ -201,9 +202,8 @@
       <p id="mars-site-info" hidden><span></span><span class="mars-coordinates"></span><a href="https://science.nasa.gov/mission/mars-2020-perseverance/location-map/" target="_blank" rel="noopener noreferrer">NASA 行进地图 ↗</a></p>
       <button id="observed-spacing" type="button" class="quiet" aria-pressed="false">真实间距</button>
       <div id="observed-clock" hidden>
-        <button id="observed-play" type="button" class="quiet" aria-pressed="false">播放轨迹</button>
+        <button id="observed-play" type="button" class="quiet" aria-pressed="false">加速推演</button>
         <button id="observed-reset" type="button" class="quiet" hidden>回到当前</button>
-        <button id="observed-ground" type="button" class="quiet" aria-pressed="false" hidden>地面航迹</button>
         <p id="observed-time"></p>
         <p id="observed-distance"></p>
       </div>
