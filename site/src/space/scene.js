@@ -565,7 +565,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     if(earthView) {
       const earth=planets.bodies.get('english');
       sunlight.position.copy(earth.lightOrigin).sub(earth.position).setLength(100000).add(earth.position);
-    } else sunlight.position.copy(planets.bodies.get('exam').position);
+    }
     roverSiteMarker.visible=active==='politics' && Boolean(roverSite) && !tracked && !archiveVisible && atlasBlend<.15;
     if(roverSiteMarker.visible) {
       const mars=planets.bodies.get('politics');
@@ -659,6 +659,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
         Math.atan2(-ground.z,ground.x)*180/Math.PI,heightKm);
       vantageStamp=timestamp;
     }
+    if(!earthView)sunlight.position.copy(planets.bodies.get('exam').position);
     optics.update(camera,atlasBlend);
     sunrise.update(camera,planets.bodies.get('english'),perspectiveFocus==='english' ? perspective : 0);
     renderer.info.reset();
@@ -1017,6 +1018,9 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       && mapMode!=='exact' && scaleBlend<.01;
     const anchor=locked ? {body,duration:other==='home'?2.85:2.12,
       finish:id==='map' && mapMode==='study' ? atlas.get(key).position : null} : null;
+    if(anchor && mapMode==='study' && body.entry.subject && other!=='home') {
+      anchor.atlasSun={position:planets.bodies.get('exam').position,placement:atlas.get('exam').position};
+    }
     crossing={atlas:atlasBlend,scale:scaleBlend,perspective,trail:trailBlend,
       date:id==='trail' || trailBlend>0 ? day : null,
       anchor:anchor && mapMode==='study' ? key : null};

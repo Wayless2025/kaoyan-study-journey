@@ -9,6 +9,35 @@ export function pose(x, y, z, tx, ty, tz, offsetX=0, offsetY=0, up=worldUp) {
 
 const smoother=t=>t*t*t*(t*(t*6-15)+10);
 
+// Express a direction in the moving camera's planet-centred frame.
+// Only the schematic atlas handoff uses this. Keeping the phase angle
+// continuous prevents opposite directions from producing a false eclipse.
+function atlasPhase(anchor,initial) {
+  const {body,atlasSun,finish}=anchor;
+  const start=body.emitter.clone().sub(body.position).normalize().applyQuaternion(initial.clone().invert());
+  const angle=Math.acos(clamp(start.z,-1,1));
+  const bearing=Math.atan2(start.y,start.x);
+  const light=new THREE.Vector3();
+  let last=bearing;
+  return (orientation,endInverse,t)=>{
+    if(t>=1)return;
+    if(finish)light.copy(atlasSun.placement).sub(finish);
+    else light.copy(body.lightOrigin).sub(body.position);
+    light.normalize().applyQuaternion(endInverse);
+    const phase=lerp(angle,Math.acos(clamp(light.z,-1,1)),t);
+    const turn=Math.atan2(light.y,light.x)-last;
+    last+=Math.atan2(Math.sin(turn),Math.cos(turn));
+    const azimuth=lerp(bearing,last,t);
+    light.set(Math.sin(phase)*Math.cos(azimuth),Math.sin(phase)*Math.sin(azimuth),Math.cos(phase))
+      .applyQuaternion(orientation);
+    body.emitter.copy(body.position).addScaledVector(light,24);
+    // If the atlas photosphere is still visible, it follows the same ray.
+    const sun=atlasSun.position;
+    const range=sun.distanceTo(body.position);
+    sun.copy(body.position).addScaledVector(light,range);
+  };
+}
+
 // Interpolate in two frames. One orbits the moving planet. The other
 // describes the angle between that planet and the camera's optical axis.
 // This also works for a horizon shot with the centre well outside the frame.
@@ -19,6 +48,7 @@ function orbitPath(camera,anchor,up) {
   const startRange=camera.position.distanceTo(origin);
   const initial=rotation(camera.position,origin,up,new THREE.Quaternion());
   const framing=initial.clone().invert().multiply(camera.quaternion);
+  const phase=anchor.atlasSun && atlasPhase(anchor,initial);
   const inverse=new THREE.Quaternion(),pivot=new THREE.Quaternion(),end=new THREE.Quaternion(),relative=new THREE.Quaternion();
   const offset=new THREE.Vector3();
   return (state,next,t)=>{
@@ -27,6 +57,7 @@ function orbitPath(camera,anchor,up) {
     rotation(next.position,center,next.up,end);
     rotation(next.position,next.target,next.up,relative).premultiply(inverse.copy(end).invert());
     pivot.slerpQuaternions(initial,end,t);
+    phase?.(pivot,inverse,t);
     const range=Math.exp(lerp(Math.log(startRange),Math.log(endRange),t));
     offset.set(0,0,range).applyQuaternion(pivot);
     state.position.copy(origin).add(offset);

@@ -1218,7 +1218,11 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
             uniforms.shell.value=atmosphere.scale.x*scale;
           }
           if(rings) rings.ring.material.uniforms.radius.value=entry.radius*scale;
-        } else group.scale.setScalar((presentation ? THREE.MathUtils.lerp(1,presentation.scale,blend) : 1)*chartVisibility);
+        } else {
+          const nearAtlas=anchor ? THREE.MathUtils.smoothstep(blend,.40,.985) : 1;
+          const scale=presentation ? THREE.MathUtils.lerp(1,presentation.scale,blend) : 1;
+          group.scale.setScalar(scale*chartVisibility*nearAtlas);
+        }
       }
     },
     dispose() {

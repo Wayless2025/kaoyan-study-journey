@@ -86,6 +86,27 @@ const reference=travel(60);
 for(const hz of [30,120])travel(hz).forEach((point,i)=>close(point.distanceTo(reference[i]),0));
 console.log('核验晨昏线机位、日心航迹、不同帧率的往返航行和中途改道');
 
+// The framed planet must not turn into a new moon while its
+// illumination hands off from the atlas Sun to the orbital source.
+{
+  const camera=new PerspectiveCamera();
+  const body={position:new Vector3(),emitter:new Vector3(-1,0,-.08),lightOrigin:new Vector3(1,0,.53)};
+  const atlasSun={position:body.emitter.clone(),placement:body.emitter.clone()};
+  const flight=new Flight(camera,pose(0,0,45,0,0,0));
+  const destination=()=>pose(0,0,7,0,0,0);
+  flight.start(destination,()=>{},false,null,{body,duration:2,atlasSun});
+  let previous=-1;
+  for(let i=1;i<120;i++) {
+    flight.update(1/60,destination());
+    const light=body.emitter.clone().normalize();
+    const phase=light.dot(camera.position.clone().normalize());
+    assert.ok(phase>=previous && phase>-.081);
+    close(light.dot(atlasSun.position.clone().normalize()),1);
+    previous=phase;
+  }
+  assert.ok(previous>.46);
+}
+
 // Opposing charts used to travel through the centre. Test the closest
 // approach, interruption and the branch cut at ±π with different rates.
 for(const hz of [30,60,120]) {
