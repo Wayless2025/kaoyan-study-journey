@@ -1,3 +1,4 @@
+import { prepareGraphics } from './space/graphics-start.js';
 import { createAtlasPreview } from './atlas-preview.js';
 import { Archive } from './archive.js';
 import { el, beijingDay, daysBetween, score } from './dom.js';
@@ -42,7 +43,7 @@ let scoresVisible=false;
 let localStudy=true;
 let cinemaStudy=false;
 let mapMode='study';
-let pendingAction;
+let pendingAction, pendingArchive;
 let orbitalPlaying=false;
 let orbitalDate='';
 let quietObservation=false;
@@ -522,9 +523,20 @@ for(const [id,place] of places){
 
 document.addEventListener('click',(event)=>{
   const flight=event.target.closest('[data-flight]');
-  if(flight)whenReady(()=>fly(flight.dataset.flight));
+  if(flight) {
+    pendingArchive=null;
+    whenReady(()=>fly(flight.dataset.flight));
+  }
   const records=event.target.closest('[data-records]');
-  if(records)whenReady(()=>archive.open(records.dataset.records,'全部'));
+  if(records) {
+    const open=()=>archive.open(records.dataset.records,'全部');
+    if(location.hash)whenReady(open);
+    else {
+      pendingAction=null;
+      if(archive)open();
+      else pendingArchive=open;
+    }
+  }
 });
 $('history-toggle').onclick=()=>whenReady(()=>{
   if(timeline.open) {timeline.close();return;}
@@ -795,6 +807,7 @@ async function run() {
     location.replace('./forecast.html');
     return;
   }
+  const startup=prepareGraphics();
   const loading=fetch('./archive.json').then((response)=>{
     if(!response.ok)throw new Error('Failed to load public archive');
     return response.json();
@@ -816,7 +829,7 @@ async function run() {
         history.replaceState(null,'',location.pathname+location.search+recordCloseHash);
       }
     },
-    onLocate:(record)=>fly(workTarget(record.id)),
+    onLocate:(record)=>whenReady(()=>fly(workTarget(record.id))),
     onRecord:(record,fromBrowse)=>showRecord(record,true,fromBrowse),
     onBack(){
       if(history.state?.archiveBrowse)history.back();
@@ -857,7 +870,9 @@ async function run() {
   $('exam-date').dateTime=store.examDate;
   $('exam-date').textContent=store.examDate.replaceAll('-','.');
   applyState('home');
-  const module=await engine;
+  pendingArchive?.();
+  pendingArchive=null;
+  const [module]=await Promise.all([engine,startup.ready]);
   if(module) {
     const {id}=locationTarget();
     const priority=subjectOrbits.get(byTarget.get(id)?.subject) ?? (places.has(id)||id==='map' ? id : 'home');
@@ -896,8 +911,15 @@ async function run() {
       onRover:renderRover,
     });
   }
-  if(!graphics) showFallback();
-  followLocation();
+  startup.release();
+  if(!graphics)showFallback();
+  // A reader may have already opened the archive while the GPU was
+  // starting. Preserve the dialog, its filters and its place in history.
+  if(archive.dialog.open) {
+    const detail=archive.dialog.dataset.view==='work';
+    graphics?.inspect(detail);
+    graphics?.pause(!detail);
+  } else followLocation();
   addEventListener('popstate',followLocation);
   document.body.dataset.ready='true';
   window.odysseyDiagnostics=(options)=>graphics?.stats(options) ?? {fallback:true};
