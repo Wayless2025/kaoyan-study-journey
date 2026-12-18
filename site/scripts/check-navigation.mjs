@@ -85,6 +85,31 @@ const reference=travel(60);
 for(const hz of [30,120])travel(hz).forEach((point,i)=>close(point.distanceTo(reference[i]),0));
 console.log('核验晨昏线机位、日心航迹、不同帧率的往返航行和中途改道');
 
+// Opposing charts used to travel through the centre. Test the closest
+// approach, interruption and the branch cut at ±π with different rates.
+for(const hz of [30,60,120]) {
+  const cam=new PerspectiveCamera();
+  const move=new Flight(cam,pose(0,0,-44,0,0,0));
+  const finish=()=>pose(0,24,260,0,0,0);
+  let arrivals=0;
+  move.switchChart(finish,()=>arrivals++);
+  while(move.flying) {
+    const before=cam.quaternion.clone();
+    move.update(1/hz,finish());
+    assert.ok(cam.position.length()>=44-1e-6);
+    assert.ok(cam.quaternion.angleTo(before)<3.5/hz);
+  }
+  close(cam.position.distanceTo(finish().position),0);
+  const other=()=>pose(0,0,-44,0,0,0);
+  move.switchChart(other,()=>arrivals++);
+  move.update(.66,other());
+  move.switchChart(finish,()=>arrivals++);
+  move.skip();
+  close(cam.position.distanceTo(finish().position),0);
+  assert.equal(arrivals,2);
+}
+console.log('核验星图换向时的安全距离、转速、跳过和连续改道');
+
 // A delayed ultra fetch must never replace the low map after a downgrade.
 const downloads=new Map(), bindings=[], released=[];
 const slot=textureSlot({

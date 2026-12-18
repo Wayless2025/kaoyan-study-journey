@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ephemerisAt, byPlanet, catalog, createTextureCache, createWorlds, orbitalPath } from './worlds.js';
 import { createOrbitalPass } from './orbital-pass.js';
 import { createTrail } from './trail.js';
+import { atlasLabel } from './atlas-labels.js';
+import { createSolarOptics } from './solar-optics.js';
 import { createSunrise } from './sunrise.js';
 import { Flight, pose } from './flight.js';
 import { textureSlot } from './texture-slot.js';
@@ -14,7 +16,7 @@ import { craftPortraits } from './portraits.js';
 import { createObservedOrbits, lunarAppearance } from './observed-orbits.js';
 import { createStarField } from './stars.js';
 import { createZodiacalSky } from './zodiacal.js';
-import { atlasDistance, createHorizonCamera, createRecordCamera, positionAtlas } from './compositions.js';
+import { atlasDistance, atlasHeading, createHorizonCamera, createRecordCamera, positionAtlas } from './compositions.js';
 import { astronomicalUnitKm, chartUnitsPerAU, obliquity, orbitCalendarDate, orbitDay, physicalBodies, tdbFromUtc, utcFromTdb } from './ephemeris.js';
 
 export { catalog };
@@ -23,7 +25,7 @@ const { clamp } = THREE.MathUtils;
 const radians = THREE.MathUtils.degToRad;
 const orbitPitchLimit = radians(79);
 const viewPresets={
-  study:{yaw:0,pitch:0,distance:1},
+  study:{yaw:atlasHeading,pitch:0,distance:1},
   cinema:{yaw:-.57,pitch:.29,distance:1.06},
   exact:{yaw:-.31,pitch:.91,distance:1},
 };
@@ -173,6 +175,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   const metrics=frameMetrics();
   const models=createModelLoader(model=>renderer.compileAsync(model,camera,world).catch(()=>{}));
   const planets = createWorlds(world,assets,schedule,models,priority);
+  const optics=createSolarOptics(world,planets.bodies);
   planets.update(day,0,0);
   const siteDirection=new THREE.Vector3(), siteNormal=new THREE.Vector3(), arrowAxis=new THREE.Vector3(0,0,1);
   const roverSiteMarker=new THREE.Mesh(new THREE.RingGeometry(.010,.016,28),new THREE.MeshBasicMaterial({color:'#ffe0a7',side:THREE.DoubleSide}));
@@ -238,7 +241,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     camera.getWorldDirection(viewDirection);
     const inFrame=THREE.MathUtils.smoothstep(-eyeFromWorld.dot(viewDirection),Math.cos(halfField+angular+.11),Math.cos(halfField*.50));
     if(!inFrame)return .92;
-    sunlightVector.copy(body.lightOrigin).sub(body.position).normalize();
+    sunlightVector.copy(body.emitter).sub(body.position).normalize();
     const cosine=clamp(eyeFromWorld.dot(sunlightVector),-1,1);
     const angle=Math.acos(cosine);
     const phase=(Math.sin(angle)+(Math.PI-angle)*cosine)/Math.PI;
@@ -256,7 +259,8 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   }
 
   function overviewPose() {
-    if(mapMode==='study')return circularCamera(atlasOrigin,yaw,pitch,atlasDistance*distance);
+    if(mapMode==='study')return circularCamera(atlasOrigin,yaw+(motion.matches?0:hover.x*.012),
+      pitch+(motion.matches?0:hover.y*.009),atlasDistance*distance);
     box.makeEmpty();
     for (const {position,entry} of planets.bodies.values()) if(!entry.marker) box.expandByPoint(position);
     box.getCenter(center);
@@ -429,13 +433,21 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       const body=planets.bodies.get(def.id);
       projected.copy(body.position).project(camera);
       const x=(projected.x+1)*width*.5;
-      const atlasSubject=mapMode==='study'&&def.subject;
-      const tagWidth=(portrait?17:22)+def.name.length*15+(mapMode==='study'&&button.dataset.works?31:0);
+      if(mapMode==='study') {
+        const tag=projected.z<1 && x>=5 && x<=width-5 && atlasLabel(body,camera,x,width,height,assigned);
+        if(button.hidden===Boolean(tag))button.hidden=!tag;
+        if(tag) {
+          const move=`translate3d(${Math.round(tag.left)}px, ${Math.round(tag.y)}px, 0px)`;
+          if(button.style.transform!==move)button.style.transform=move;
+          const lit=highlighted===def.id || satellites.bodies.get(highlighted)?.parent===body;
+          if(button.hasAttribute('data-lit')!==lit)button.toggleAttribute('data-lit',lit);
+        }
+        continue;
+      }
+      const tagWidth=(portrait?17:22)+def.name.length*15;
       const screenRadius=def.radius*body.group.scale.x*height/(2*Math.tan(radians(camera.fov*.5))*camera.position.distanceTo(body.position));
-      const study=mapMode==='study';
       const anchorY=(1-projected.y)*height*.5;
-      const away=atlasSubject ? screenRadius*(def.rings?1.1:1)+(portrait?3:9)
-        : (study?screenRadius:Math.max(screenRadius,6))+(portrait?1:5);
+      const away=Math.max(screenRadius,6)+(portrait?1:5);
       const y=anchorY+away;
       const left=clamp(x-tagWidth*.5,10,width-tagWidth-10);
       const limit=height-(portrait?170:height<=520?87:96);
@@ -545,7 +557,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     if(earthView) {
       const earth=planets.bodies.get('english');
       sunlight.position.copy(earth.lightOrigin).sub(earth.position).setLength(100000).add(earth.position);
-    } else sunlight.position.set(0,0,0);
+    } else sunlight.position.copy(planets.bodies.get('exam').position);
     roverSiteMarker.visible=active==='politics' && Boolean(roverSite) && !tracked && !archiveVisible && atlasBlend<.15;
     if(roverSiteMarker.visible) {
       const mars=planets.bodies.get('politics');
@@ -588,7 +600,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       camera.setViewOffset(width,height,width*offsetX,height*offsetY,width,height);
     }
     mood.position.copy(camera.position);
-    const exposure=active==='map' ? ({exact:.68,study:1.09,cinema:1.18}[mapMode])
+    const exposure=active==='map' ? ({exact:.68,study:1.55,cinema:1.18}[mapMode])
       : active==='exam' ? .23 : active==='home' ? .88 : mapMode==='cinema' ? .78 : .53;
     skyExposure=motion.matches ? exposure : THREE.MathUtils.lerp(skyExposure,exposure,1-Math.exp(-dt*4));
     if (skyLevel) mood.material.color.setScalar(skyExposure*(skyLevel>=3?.60:.16));
@@ -639,6 +651,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
         Math.atan2(-ground.z,ground.x)*180/Math.PI,heightKm);
       vantageStamp=timestamp;
     }
+    optics.update(camera,atlasBlend);
     sunrise.update(camera,planets.bodies.get('english'),perspectiveFocus==='english' ? perspective : 0);
     renderer.info.reset();
     renderer.render(world,camera);
@@ -1115,13 +1128,22 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
         .map(({info})=>({id:info.id,name:info.name}));
     },
     scoreGroup(group){satellites.scoreGroup(group);schedule();},
-    mapMode(value) {
+    mapMode(value,onArrival) {
       if(value===mapMode)return;
       if(active==='map') {
         Object.assign(overview[mapMode],{yaw,pitch,distance});
         ({yaw,pitch,distance}=overview[value]);
       }
       mapMode=value;
+      if(active==='map' && (!controller.flying || controller.pending.chart)) {
+        hoverProbe=null;
+        highlighted=null;
+        hover.set(0,0);
+        if(!motion.matches) {
+          crossing={atlas:atlasBlend,scale:scaleBlend,perspective,trail:trailBlend};
+          controller.switchChart(overviewPose,onArrival);
+        } else onArrival();
+      }
       schedule();
     },
     distanceRings(value){showRings=value;schedule();},
@@ -1211,7 +1233,8 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
         report.ephemeris=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).ephemeris]));
         report.sunlight=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.sunlightGain.value]));
         report.renderedBodies=Object.fromEntries(markerBodies.map(({entry,position,group})=>[entry.id,
-          {position:position.toArray(),radius:entry.radius*group.scale.x,ndc:position.clone().project(camera).toArray()}]));
+          {position:position.toArray(),radius:entry.radius*group.scale.x,
+            sunRay:entry.subject ? planets.bodies.get(entry.id).emitter.clone().sub(position).normalize().toArray() : null,ndc:position.clone().project(camera).toArray()}]));
         report.shadowCasters=Object.fromEntries([...guides.keys()].map((id)=>[id,planets.bodies.get(id).globe.material.uniforms.casterCount.value]));
       }
       return report;
@@ -1220,7 +1243,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       disposed=true; clearInterval(observationClock); cancelAnimationFrame(frame); if(precompile)cancelIdle(precompile);
       if(linkJob)cancelIdle(linkJob);
       listener.abort();observer.disconnect();
-      trail.dispose();sunrise.dispose();stars.dispose();dust.dispose();locators.dispose();exhibits.dispose();observed.dispose();satellites.dispose();planets.dispose();models.dispose();assets.dispose();
+      trail.dispose();sunrise.dispose();optics.dispose();stars.dispose();dust.dispose();locators.dispose();exhibits.dispose();observed.dispose();satellites.dispose();planets.dispose();models.dispose();assets.dispose();
       roverSiteMarker.geometry.dispose();roverSiteMarker.material.dispose();
       world.traverse((object)=>{
         if(!object.isMesh && object.geometry){object.geometry.dispose();object.material?.map?.dispose();object.material?.dispose();}

@@ -41,6 +41,27 @@ function orbitPath(camera,anchor,up) {
   };
 }
 
+// Switching charts can reverse the line of sight and change the scale
+// by orders of magnitude. Turn around the interpolated aim point, using
+// a logarithmic range, so the camera never takes a chord through the Sun.
+function chartPath(state) {
+  const aim=state.target.clone();
+  const initial=new THREE.Spherical().setFromVector3(state.position.clone().sub(aim));
+  const end=new THREE.Spherical(), delta=new THREE.Vector3();
+  const up=state.up.clone();
+  let azimuth=initial.theta;
+  return (view,next,t)=>{
+    end.setFromVector3(delta.copy(next.position).sub(next.target));
+    const angle=end.theta-azimuth;
+    azimuth+=Math.atan2(Math.sin(angle),Math.cos(angle));
+    const radius=Math.exp(lerp(Math.log(initial.radius),Math.log(end.radius),t));
+    view.target.lerpVectors(aim,next.target,t);
+    view.position.setFromSphericalCoords(radius,lerp(initial.phi,end.phi,t),lerp(initial.theta,azimuth,t))
+      .add(view.target);
+    view.up.lerpVectors(up,next.up,t).normalize();
+  };
+}
+
 export class Flight {
   constructor(camera, initial) {
     this.camera = camera;
@@ -73,6 +94,13 @@ export class Flight {
       offsetX:this.offsetX, offsetY:this.offsetY, lift:anchor ? 0 : clearance?.(this.position,destination().position) ?? Math.min(5.4,span*.07),
     };
     if (immediate) this.skip();
+  }
+
+  switchChart(destination,onArrival) {
+    this.pending={
+      destination,onArrival,elapsed:0,duration:1.88,chart:true,
+      orbit:chartPath(this),offsetX:this.offsetX,offsetY:this.offsetY,
+    };
   }
 
   skip() {

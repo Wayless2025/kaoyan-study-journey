@@ -848,7 +848,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     const position = group.position;
     const { radius, sun, marker, map } = entry;
     const pole = new THREE.Vector3(0,1,0);
-    const lightOrigin=new THREE.Vector3();
+    const emitter=new THREE.Vector3();
     const sunlightGain={value:1};
     const moonlight={value:new THREE.Vector3()};
     const earthDepth={value:black};
@@ -873,7 +873,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         vertexShader: vertex, fragmentShader: planetFragment,
         uniforms:{
           day:{ value:black }, normalMap:{ value:flatNormal }, water:{ value:black }, night:{ value:black }, cityAtlas:{value:0},
-          cloud:{ value:black }, referenceMask:{value:black}, gridTransform:{value:new THREE.Vector4(0,0,0,0)}, rings:{ value:clear }, sun:{ value:lightOrigin }, body:{ value:position },
+          cloud:{ value:black }, referenceMask:{value:black}, gridTransform:{value:new THREE.Vector4(0,0,0,0)}, rings:{ value:clear }, sun:{ value:emitter }, body:{ value:position },
           ringAxis:{ value:pole }, radius:{ value:radius }, earth:{ value: map==='earth' ? 1 : 0 }, measuredTerrain:{value:0},
           airless:{value:map==='mercury' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0},
           sunlightGain,earthDepth,moonlight,
@@ -887,7 +887,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         atmosphere = new THREE.Mesh(sphereGeometry,new THREE.ShaderMaterial({
           vertexShader:vertex, fragmentShader:atmosphereFragment, defines:{AIR_SAMPLES:24},
           transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
-          uniforms:{ sun:{ value:lightOrigin }, body:{ value:position }, radius:{ value:radius },
+          uniforms:{ sun:{ value:emitter }, body:{ value:position }, radius:{ value:radius },
             shell:{ value:shell }, color:{ value:new THREE.Color(entry.atmosphere) },
             axis:{value:pole},flattening:{value:entry.rings ? 1/.902-1 : 0},
             terrestrial:{value:map==='earth' ? 1 : 0}, martian:{value:map==='mars' ? 1 : 0}, sunlightGain,earthDepth },
@@ -900,7 +900,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         const {satelliteShadow,casterCount,solarDisc,cloudFrame,cloud,gridTransform,referenceMask}=globeMaterial.uniforms;
         clouds = new THREE.Mesh(sphereGeometry,new THREE.ShaderMaterial({
           vertexShader:vertex, fragmentShader:cloudFragment, transparent:true, depthWrite:false,
-          uniforms:{ sun:{ value:lightOrigin }, body:{ value:position }, cloud,gridTransform,referenceMask,
+          uniforms:{ sun:{ value:emitter }, body:{ value:position }, cloud,gridTransform,referenceMask,
             radius:globeMaterial.uniforms.radius,cloudFrame,satelliteShadow,casterCount,solarDisc,sunlightGain,earthDepth,moonlight },
         }));
         clouds.scale.setScalar(radius * 1.00265);
@@ -912,7 +912,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         rings.orbit.rotation.set(0,0,physicalBodies[entry.id].tilt);
         pole.applyEuler(rings.orbit.rotation);
         rings.ring.material.uniforms.body.value = position;
-        rings.ring.material.uniforms.sun.value = lightOrigin;
+        rings.ring.material.uniforms.sun.value = emitter;
         rings.ring.material.uniforms.solarDisc = globeMaterial.uniforms.solarDisc;
         group.add(rings.orbit);
       }
@@ -923,7 +923,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     if (clouds) clouds.rotation.copy(globe.rotation);
     group.add(globe);
     scene.add(group);
-    bodies.set(entry.id,{ entry, position, group, globe, clouds, atmosphere, rings, pole, lightOrigin, station, corona });
+    bodies.set(entry.id,{ entry, position, group, globe, clouds, atmosphere, rings, pole, lightOrigin:new THREE.Vector3(), emitter, station, corona });
   }
 
   const earthUniforms=bodies.get('english').globe.material.uniforms;
@@ -1020,6 +1020,8 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
     pending.set(id,loading);
     return loading;
   }
+  const atlasRay=new THREE.Vector3(), orbitRay=new THREE.Vector3();
+  const atlasRotation=new THREE.Quaternion(), rayRotation=new THREE.Quaternion();
   const atlasShift=new THREE.Vector3(), atlasTranslation=new THREE.Vector3();
   const initial = priority==='map' ? Promise.all(['english','politics','math','computing','exam'].map((id)=>load(id)))
     : load(priority==='home' ? 'english' : priority);
@@ -1132,7 +1134,21 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         if(placement)position.lerp(placement.position,blend);
         if(physical) {
           const {x,y,z}=body.ephemeris;
-          body.lightOrigin.set(-x,-y,-z).setLength(24).add(position);
+          orbitRay.set(-x,-y,-z).normalize();
+          // Flight framing and companion placement always use the final,
+          // physical direction, even during a departure from the atlas.
+          body.lightOrigin.copy(orbitRay).multiplyScalar(24).add(position);
+          if(placement) {
+            // The atlas is a staged system. Rotate the source back onto
+            // the ephemeris vector during flight without crossing zero.
+            atlasRay.copy(atlas.get('exam').position).sub(placement.position);
+            const apparent=Math.asin(Math.min(1,atlas.get('exam').scale*bodies.get('exam').entry.radius/atlasRay.length()));
+            const disc=globe.material.uniforms.solarDisc;
+            disc.value=THREE.MathUtils.lerp(disc.value,apparent,blend);
+            atlasRotation.setFromUnitVectors(orbitRay,atlasRay.normalize());
+            orbitRay.applyQuaternion(rayRotation.identity().slerp(atlasRotation,blend));
+          }
+          body.emitter.copy(orbitRay).multiplyScalar(24).add(position);
         }
       }
     // Keep background bodies on the atlas side of the handoff. Otherwise
@@ -1148,6 +1164,7 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
         const translation=atlasTranslation.copy(destination).add(shift).sub(body.position).multiplyScalar(weight);
         body.position.add(translation);
         body.lightOrigin.add(translation);
+        body.emitter.add(translation);
       }
     }
       const observer=bodies.get(localView);
@@ -1166,7 +1183,13 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
             const apparent=position.distanceTo(observer.position)*bodyRadiusKm/(distanceKm*entry.radius);
             scale=THREE.MathUtils.lerp(scale,apparent,perspective);
           }
-          if(presentation)scale=THREE.MathUtils.lerp(scale,presentation.scale,blend);
+          if(presentation) {
+            // Match the logarithmic range of orbitPath. Linear radius
+            // interpolation made the destination swell and recede mid-flight.
+            scale=entry.id===anchor
+              ? scale*Math.pow(presentation.scale/scale,blend)
+              : THREE.MathUtils.lerp(scale,presentation.scale,blend);
+          }
           if(anchor && anchor!==entry.id)scale=THREE.MathUtils.lerp(
             Math.min(scale,.0001),scale,THREE.MathUtils.smoothstep(blend,.40,.985));
           if(!entry.sun && entry.id!=='english')scale*=Math.max(.0001,chartVisibility);

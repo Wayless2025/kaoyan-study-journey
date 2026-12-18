@@ -171,7 +171,8 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
       }
       dots.visible=count>0;
       dots.material.size=near || highlighted===id ? 3.7 : 2.65;
-      dots.material.opacity=(near || highlighted===id ? .91 : .59)*opacity;
+      const inspected=near || highlighted===id || hovered?.parent===parent;
+      dots.material.opacity=(inspected ? .91 : .59-.30*atlasBlend)*opacity;
       dots.geometry.setDrawRange(0,count);
       if(count){
         dots.geometry.attributes.position.needsUpdate=true;

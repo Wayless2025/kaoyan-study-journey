@@ -139,7 +139,7 @@ function filterSpace() {
     else if(id==='logs')label.dataset.works=store.logs.filter(({date})=>!cutoff || date<=cutoff).length;
   }
   $('chart-count').textContent=mapMode==='study' ? (filteredMap ? `筛选后 ${visibleCount} 条 · 共 ${mapped} 条可定位`
-    : `${mapped} 条可定位 · ${total} 条档案记录`) : '太阳系';
+    : `${total} 条记录 · ${mapped} 条已定位`) : '太阳系';
   const mapFilters=$('map-filters');
   if(mapFilters)mapFilters.hidden=mapMode!=='study';
   $('local-study').setAttribute('aria-pressed',String(visible && !map));
@@ -169,7 +169,7 @@ function filterSpace() {
 function updateMapCaption() {
   const date=orbitalDate || cutoff || beijingDay();
   const caption=mapMode==='exact' ? 'JPL 星历 · 同一尺度 · 光点辅助定位'
-    : mapMode==='study' ? '学习布局为示意' : 'JPL 星历 · 观测比例';
+    : mapMode==='study' ? '示意布局 · 非等比' : 'JPL 星历 · 观测比例';
   $('chart-title').textContent=mapMode==='study' ? '学习星图' : '11408 星图';
   $('map-scale').textContent=mapMode==='study' && !cutoff ? caption : `${date} · ${caption}`;
   $('orbit-clock').hidden=state!=='map' || mapMode!=='exact' || timeline?.open || !graphics;
@@ -225,7 +225,10 @@ function setQuietObservation(value) {
 }
 
 function setMapMode(value) {
-  if(mapMode===value)return;
+  if(mapMode===value) {
+    if(state==='map' && target==='map' && graphics?.stats().flying)graphics.skip();
+    return;
+  }
   mapMode=value;
   document.body.dataset.mapMode=value;
   if(value!=='exact')setOrbitalPlayback(false,true);
@@ -233,7 +236,10 @@ function setMapMode(value) {
   for(const [name,id] of [['study','study-view'],['cinema','cinema-view'],['exact','scale-view']]) {
     $(id).setAttribute('aria-pressed',String(name===value));
   }
-  graphics?.mapMode(value);
+  $('world-tip').hidden=true;
+  const reset=$('reset-view');
+  if(state==='map')reset.textContent='跳过航行';
+  graphics?.mapMode(value,()=>{reset.textContent='恢复总览';});
   for(const [id,label] of labels)label.textContent=value==='study' ? places.get(id).name : physicalNames[id] || places.get(id).name;
   showCinemaControls(state);
   filterSpace();
@@ -369,6 +375,7 @@ function applyState(id) {
   $('reset-view').hidden=id!=='map'||!graphics;
   $('map-modes').hidden=id!=='map'||!graphics;
   $('skip-flight').hidden=true;
+  $('reset-view').textContent='恢复总览';
   $('observation').hidden=!graphics || !place?.subject;
   $('solar-view').hidden=!graphics || id!=='exam';
   $('world-tip').hidden=true;
@@ -488,6 +495,8 @@ function followLocation() {
 for(const [id,place] of places){
   const label=el('button',place.name,'world-label');
   label.type='button'; label.hidden=true;label.dataset.world=id;
+  label.dataset.atlas={english:'Earth',math:'Mercury',politics:'Mars',computing:'Saturn',
+    exam:'Sun',trail:'Track',logs:'Journal'}[id];
   if(place.subject)label.dataset.subject=place.subject;
   label.onclick=()=>fly(id);
   label.onpointerenter=(event)=>{
@@ -522,7 +531,7 @@ $('history-toggle').onclick=()=>whenReady(()=>{
   if(target==='home') fly('map');
 });
 $('skip-flight').onclick=()=>graphics?.skip();
-$('reset-view').onclick=()=>graphics?.reset();
+$('reset-view').onclick=()=>graphics?.stats().flying ? graphics.skip() : graphics?.reset();
 $('scale-view').onclick=()=>setMapMode('exact');
 $('cinema-view').onclick=()=>setMapMode('cinema');
 $('study-view').onclick=()=>setMapMode('study');

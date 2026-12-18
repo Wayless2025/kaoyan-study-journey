@@ -3,27 +3,29 @@ import {chooseVantage} from './vantage.js';
 import {pose} from './flight.js';
 
 export const atlasDistance=44;
+export const atlasHeading=3.33;
+const atlasUp=new THREE.Vector3(0,1,0);
 
 // Horizontal coordinates are NDC. Portrait y values use the space between
 // the title and the controls, so touch targets still fit on shorter phones.
 const desktop={
-  math:[-.68,.24,63,.067],
-  english:[-.36,-.19,43,.137],
-  politics:[.085,.45,55,.077],
-  computing:[.477,-.067,39,.119],
-  exam:[-.29,.64,116,.024],
-  trail:[.008,-.51,73,.013],
-  logs:[.69,.599,74,.018],
+  math:[-.306,.537,46,.06],
+  english:[-.581,-.14,35,.196],
+  politics:[.259,-.35,49,.083],
+  computing:[.568,.321,38,.132],
+  exam:[-.055,.062,44,.016],
+  trail:[-.145,-.497,51,.027],
+  logs:[.732,-.35,51,.045],
 };
 
 const portrait={
-  math:[-.565,.156,60,.056],
-  english:[.355,.238,45,.084],
-  politics:[-.57,.535,57,.059],
-  computing:[.237,.735,43,.069],
-  exam:[.34,-.077,115,.016],
-  trail:[-.69,.828,69,.012],
-  logs:[.40,.488,74,.014],
+  math:[-.577,.173,49,.05],
+  english:[.425,.237,42,.104],
+  politics:[-.57,.552,55,.074],
+  computing:[.23,.776,39,.068],
+  exam:[.26,-.082,45,.013],
+  trail:[-.701,.843,50,.021],
+  logs:[.349,.545,54,.032],
 };
 
 export function positionAtlas(layout,bodies,aspect,fieldOfView,height) {
@@ -31,15 +33,18 @@ export function positionAtlas(layout,bodies,aspect,fieldOfView,height) {
   const guide=narrow ? portrait : desktop;
   const aperture=Math.tan(THREE.MathUtils.degToRad(fieldOfView/2));
   const header=Math.min(166,.208*height);
-  const available=height-header-175;
+  const available=height-header-(height<=690?198:175);
   for(const [id,[x,fraction,depth,angularSize]] of Object.entries(guide)) {
     const body=bodies.get(id);
     const span=depth*aperture;
     const entry=layout.get(id) ?? {position:new THREE.Vector3(),scale:1};
+    const compact=!narrow && height<=520;
+    const tablet=!narrow && aspect*height<=700 && !compact;
+    const horizontal=compact && id==='math' ? -.214 : x;
     const y=narrow ? 1-2*(header+available*fraction)/height :
-      (height<530 ? fraction*.84+.005 : fraction);
-    const fit=narrow ? Math.max(.34,Math.min(1,aspect/.48,available/height/.62)) : Math.min(1,aspect/1.46);
-    entry.position.set(x*span*aspect,y*span,atlasDistance-depth);
+      (compact ? fraction*.78+.082 : tablet ? fraction*.83+.089 : fraction) + (id==='logs' && height<=800 ? .091 : 0);
+    const fit=narrow ? Math.max(.34,Math.min(1,aspect/.48,available/height/.62)) : Math.min(compact || tablet ? .89 : 1,aspect/1.46);
+    entry.position.set(horizontal*span*aspect,y*span,atlasDistance-depth).applyAxisAngle(atlasUp,atlasHeading);
     entry.scale=angularSize*span*2*fit/body.entry.radius;
     layout.set(id,entry);
   }
