@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { byPlanet, catalog, createTextureCache, createWorlds, orbitalPath } from './worlds.js';
+import { ephemerisAt, byPlanet, catalog, createTextureCache, createWorlds, orbitalPath } from './worlds.js';
 import { createOrbitalPass } from './orbital-pass.js';
 import { createTrail } from './trail.js';
 import { createSunrise } from './sunrise.js';
@@ -11,7 +11,7 @@ import { createModelLoader } from './models.js';
 import { createLocators } from './locators.js';
 import { frameCompanions, phaseOf, subjectLens } from './companion-view.js';
 import { craftPortraits } from './portraits.js';
-import { createObservedOrbits } from './observed-orbits.js';
+import { createObservedOrbits, lunarAppearance } from './observed-orbits.js';
 import { createStarField } from './stars.js';
 import { createZodiacalSky } from './zodiacal.js';
 import { atlasDistance, createHorizonCamera, createRecordCamera, positionAtlas } from './compositions.js';
@@ -125,6 +125,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   let active = 'home', arrived = 'home', paused = false, disposed = false, inspecting = false;
   let studyMarkers=false, usesArchiveDate=false, tracked=null;
   let observedReplay=null, replayLastReport=0;
+  let memoryStamp=null, memoryTransition=null, memoryRequest=0;
   let pass=null, passReport=-Infinity, passShift=null;
   const epochDay=orbitDay(epoch);
   let day=tdbDayNow(), dateOffset=0;
@@ -299,7 +300,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       const azimuth=Math.atan2(target.x-item.position.x,target.z-item.position.z);
       const frame=observedFraming[tracked] ?? {yaw:.16,pitch:.29,distance:7.2,center:-.09,sunward:.8};
       const portrait=camera.aspect<1;
-      const pad=portrait ? (tracked==='moon' ? Math.max(1.52,.70/camera.aspect) : 1.29) : 1;
+      const pad=portrait ? (tracked==='moon' ? Math.max(height<650?1.77:1.52,.70/camera.aspect) : 1.29) : 1;
       const distance=Math.max(1.72,tracking.group.scale.x*frame.distance)*pad*followView.zoom;
       // Begin at the sub-Earth point. The phase in the readout and the
       // visible hemisphere now share the same origin before free orbit.
@@ -463,12 +464,20 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       onObserved();
     }
     const trailVisible=active==='trail';
-    const baseDay=pass ? tdbFromUtc(pass.stamp) : usesArchiveDate ? epochDay+dateOffset : observedReplay ? tdbFromUtc(observedReplay.stamp) : tdbDayNow();
+    let lunarStamp=memoryStamp;
+    const memoryMove=memoryTransition;
+    if(memoryMove) {
+      memoryMove.elapsed+=dt;
+      const t=motion.matches ? 1 : THREE.MathUtils.smootherstep(memoryMove.elapsed,0,memoryMove.duration);
+      lunarStamp=THREE.MathUtils.lerp(memoryMove.from,memoryStamp ?? Date.now()/1000,t);
+      if(t===1){memoryTransition=null;replayFinished=true;}
+    }
+    const baseDay=lunarStamp!=null ? tdbFromUtc(lunarStamp) : pass ? tdbFromUtc(pass.stamp) : usesArchiveDate ? epochDay+dateOffset : observedReplay ? tdbFromUtc(observedReplay.stamp) : tdbDayNow();
     const preferredDay=trailVisible ? (trail.day ?? baseDay) : baseDay+orbitalDays;
     const progress=controller.progressAfter(dt);
     const snap=motion.matches || snapNextFrame;
     if(passShift!=null && controller.flying)day=THREE.MathUtils.lerp(passShift,preferredDay,progress);
-    else if(snap || observedReplay || pass)day=preferredDay;
+    else if(snap || observedReplay || pass || lunarStamp!=null)day=preferredDay;
     else if(crossing?.date!=null)day=THREE.MathUtils.lerp(crossing.date,preferredDay,progress);
     else day=THREE.MathUtils.damp(day,preferredDay,6,dt);
     if(orbitalDays>0 || reportedDate) {
@@ -497,7 +506,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     const targetPerspective=(guides.has(nearby)||nearby==='exam') ? 1 : 0;
     if(targetPerspective) perspectiveFocus=nearby;
     perspective=blend('perspective',perspective,targetPerspective,5);
-    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveVisible && !observedReplay && (!pass||pass.live) && orbitalDays===0,atlas,atlasBlend,crossing?.anchor,chartVisibility);
+    planets.update(day,day-epochDay,time,scaleBlend,perspectiveFocus,perspective,!archiveVisible && !observedReplay && lunarStamp==null && (!pass||pass.live) && orbitalDays===0,atlas,atlasBlend,crossing?.anchor,chartVisibility);
     const spectrum=planets.bodies.get('exam').globe.material.uniforms.ultraviolet;
     const modeTarget=active==='exam'&&ultraviolet ? 1 : 0;
     spectrum.value=snap ? modeTarget : THREE.MathUtils.damp(spectrum.value,modeTarget,8,dt);
@@ -510,7 +519,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     const studyVisible=!pass&&chartVisibility>0&&(studyMarkers || usesArchiveDate || satellites.bodies.has(active)) && inSpace && scaleBlend<.26 && !tracked && !roverActive;
     if(studyVisible && !archiveVisible && !motion.matches)studyDrift+=dt/420;
     satellites.draw(studyTime(),active,studyVisible,perspectiveFocus,perspective,atlasBlend,highlighted,chartVisibility);
-    const stamp=observedReplay?.stamp ?? utcFromTdb(day);
+    const stamp=lunarStamp ?? observedReplay?.stamp ?? utcFromTdb(day);
     const targetSpacing=physicalSpacing && guides.has(active) && !archiveVisible ? 1 : 0;
     spacingBlend=motion.matches ? targetSpacing : THREE.MathUtils.lerp(spacingBlend,targetSpacing,1-Math.exp(-dt*4));
     if(Math.abs(spacingBlend-targetSpacing)<.002)spacingBlend=targetSpacing;
@@ -547,7 +556,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       onPass(pass.read(planets.bodies.get('english')));
       passReport=timestamp;
     }
-    controller.update(dt,desired(active),!pass&&!snapNextFrame&&(!motion.matches||cruising),avoid);
+    controller.update(dt,desired(active),!memoryMove&&!pass&&!snapNextFrame&&(!motion.matches||cruising),avoid);
     snapNextFrame=false;
     if(!controller.flying){crossing=null;passShift=null;}
     const far=Math.max(700,Math.ceil((camera.position.length()+220)/128)*128);
@@ -881,6 +890,10 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   },2200);
 
   function resetObservedClock() {
+    ++memoryRequest;
+    if(memoryStamp!=null || memoryTransition)day=tdbDayNow();
+    memoryStamp=null;
+    memoryTransition=null;
     observedReplay=null;
     reportObservedClock();
   }
@@ -889,7 +902,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     const item=observed.entries.get(tracked);
     const earthSatellite=item?.info.parent==='english' && item.info.artificial;
     onObservedClock(item ? {id:tracked,name:item.info.name,phase:item.phase,speed:item.speed,rate:observedRate(item),distance:item.distance,
-      earthSatellite,groundTrack,...observedReplay} : null);
+      earthSatellite,groundTrack,memory:memoryStamp!=null,...observedReplay} : null);
   }
 
   function observedRate(item) {
@@ -1023,7 +1036,21 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       schedule();
       return Boolean(tracked);
     },
+    async lunarDate(stamp,times) {
+      if(tracked!=='moon' || observedReplay)return false;
+      const ticket=++memoryRequest;
+      const history=stamp!=null && await observed.loadLunarArchive(stamp);
+      if(stamp!=null && !history)return false;
+      if(disposed || ticket!==memoryRequest || tracked!=='moon' || observedReplay)return false;
+      const from=utcFromTdb(day),span=Math.abs(from-(stamp ?? Date.now()/1000))/86400;
+      memoryStamp=stamp;
+      memoryTransition={from,elapsed:0,duration:span>12 ? .001 : .48+span*.15};
+      reportObservedClock();
+      schedule();
+      return history && times ? times.map(t=>lunarAppearance(history,t,ephemerisAt('english',tdbFromUtc(t)))) : true;
+    },
     playObserved() {
+      if(memoryStamp!=null || memoryTransition)return;
       const item=observed.entries.get(tracked);
       if(!item)return;
       if(observedReplay?.playing)observedReplay.playing=false;
@@ -1143,6 +1170,9 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
         report.starExposure=starExposure;
         report.zodiacalUpdates=dust.updates();
         report.moonlight=earth.globe.material.uniforms.moonlight.value.toArray();
+        report.lunarMemory=memoryStamp;
+        report.lunarPhase=observed.entries.get('moon').phase;
+        report.stamp=utcFromTdb(day);
         report.earthCloudDate=planets.projectionDate('english');
         report.measuredEarthFrame=planets.bodies.get('english').measuredOrientation;
         report.ultraviolet=planets.bodies.get('exam').globe.material.uniforms.ultraviolet.value;

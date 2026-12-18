@@ -67,6 +67,14 @@ export function interpolateObserved(series, stamp, vector, velocity) {
   return true;
 }
 
+export function lunarAppearance(series,stamp,earth) {
+  const moon=new THREE.Vector3();
+  if(!interpolateObserved(series,stamp,moon))return null;
+  const sun=new THREE.Vector3(earth.x,earth.y,earth.z).multiplyScalar(-astronomicalUnitKm).sub(moon);
+  const phase=THREE.MathUtils.clamp((1-moon.dot(sun)/moon.length()/sun.length())/2,0,1);
+  return {phase,waxing:sun.z*moon.x>sun.x*moon.z};
+}
+
 function spacecraft(id) {
   const group=new THREE.Group();
   const metal=new THREE.MeshStandardMaterial({color:'#dbd8d2',roughness:.63,metalness:.35});
@@ -187,7 +195,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
   ground.visible=false;
   world.add(ground);
   let groundSource;
-  let trajectories, request;
+  let trajectories, request, lunarArchive, lunarRequest;
   const lifetime=new AbortController();
   let disposed=false;
   function load() {
@@ -205,6 +213,20 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       .catch(()=>false)
       .finally(()=>{request=undefined;});
     return request;
+  }
+  async function loadLunarArchive(stamp) {
+    if(!lunarArchive) {
+      lunarRequest??=fetch('./assets/observation/lunar-journal.json',{signal:lifetime.signal})
+        .then(response=>response.ok ? response.json() : null)
+        .catch(()=>null).finally(()=>{lunarRequest=null;});
+      lunarArchive=await lunarRequest;
+    }
+    return !disposed && interpolateObserved(lunarArchive,stamp,vector) ? lunarArchive : null;
+  }
+  function sample(id,stamp) {
+    const current=trajectories?.[id];
+    if(id==='moon' && lunarArchive && (!current || stamp<current.rows[0][0] || stamp>current.rows.at(-1)[0]))return lunarArchive;
+    return current;
   }
   for(const info of observedCatalog) {
     const color=info.id==='titan' ? '#be986d' : info.id==='enceladus' ? '#c0c9d4' : '#b1ada6';
@@ -266,7 +288,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
   function satelliteLighting(item,body,relativeKm) {
     const distanceKm=relativeKm.length();
     const radius=physicalBodies[body.entry.id].radiusKm;
-    sunRay.copy(body.position).setLength(-body.distanceAU*astronomicalUnitKm).sub(relativeKm);
+    sunRay.copy(body.lightOrigin).sub(body.position).setLength(body.distanceAU*astronomicalUnitKm).sub(relativeKm);
     const sunDistance=sunRay.length();
     penumbraNormal.crossVectors(sunRay,relativeKm);
     const separation=Math.atan2(penumbraNormal.length(),-sunRay.dot(relativeKm));
@@ -284,7 +306,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     for(const item of entries.values()) {
       const {info,group,guide,haze}=item;
       const body=planets.get(info.parent);
-      const data=trajectories?.[info.id];
+      const data=sample(info.id,stamp);
       group.visible=visible && (!fromEarth || info.id==='moon') && (parent===info.parent || parent==='map') && interpolateObserved(data,stamp,vector,velocity);
       guide.visible=group.visible && parent===info.parent && tracked===info.id && !exact;
       if(!guide.visible)item.trailStep=null;
@@ -392,7 +414,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       const disc=Math.tan(uniforms.solarDisc.value);
       solarDirection.copy(sun).sub(body.position).normalize();
       for(const {info} of entries.values()) {
-        if(info.parent!==parent || info.artificial || !interpolateObserved(trajectories[info.id],stamp,vector))continue;
+        if(info.parent!==parent || info.artificial || !interpolateObserved(sample(info.id,stamp),stamp,vector))continue;
         vector.multiplyScalar(unitsPerKm);
         const axial=vector.dot(solarDirection);
         const moonRadius=info.radius*unitsPerKm;
@@ -415,7 +437,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     return [rows[start][0],rows[next<0 ? rows.length-1 : next-1][0]];
   }
 
-  return {entries,load,update,illuminate,
+  return {entries,load,loadLunarArchive,update,illuminate,
     prepare(id) {
       const item=entries.get(id);
       if(item && !(item.retryAt>performance.now()))detail(item);
@@ -431,12 +453,12 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     },
     series(id){return trajectories?.[id];},
     segmentEnd(id,stamp) {
-      const series=trajectories?.[id];
+      const series=sample(id,stamp);
       return interpolateObserved(series,stamp,vector) ? segmentBounds(series,stamp)[1] : stamp;
     },
     groundTrack(){return ground.visible ? groundLine.geometry.drawRange.count : 0;},
     groundFootprint(){return ground.visible ? subpoint.position.toArray() : null;},
-    available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
+    available(id,stamp){return interpolateObserved(sample(id,stamp),stamp,vector);},dispose(){
     disposed=true;
     lifetime.abort();
     moon.dispose();

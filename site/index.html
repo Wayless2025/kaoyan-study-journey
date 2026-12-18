@@ -90,6 +90,24 @@
         <p class="eyebrow" id="tracked-type"></p>
         <h2 id="tracked-name"></h2>
         <p id="tracked-distance"></p>
+        <div id="moon-journal" hidden>
+          <button type="button" class="quiet" id="moon-start"></button>
+          <div id="moon-reader" hidden>
+            <div aria-live="polite">
+              <span id="moon-study"></span>
+              <blockquote id="moon-poem"></blockquote>
+              <span id="moon-time"></span>
+            </div>
+            <div id="moon-phases" role="group" aria-label="按归档时的月相选择学习日"></div>
+            <div id="moon-controls">
+              <button type="button" id="moon-prev" aria-label="上一篇日志">←</button>
+              <button type="button" id="moon-next" aria-label="下一篇日志">→</button>
+              <button type="button" id="moon-open">读原文</button>
+              <button type="button" id="moon-now">回到现在</button>
+            </div>
+          </div>
+          <span id="moon-error" role="status" hidden>未能读取这次归档的月球星历，请重试。</span>
+        </div>
         <button type="button" class="quiet" id="track-back">结束追踪</button>
       </div>
       <p id="brief-tag" class="eyebrow"></p>

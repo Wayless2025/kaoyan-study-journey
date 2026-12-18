@@ -3,6 +3,7 @@ import { el, beijingDay, daysBetween, score } from './dom.js';
 import { hasWaypoint, learningRecord, matches, recordCounts, subjectOrbits, workDate, workTarget, workTitle } from './records.js';
 import { connectSoundtrack } from './soundtrack.js';
 import { connectObservations } from './observations.js';
+import { moonJournal } from './moon-journal.js';
 import { Journal } from './journal.js';
 import { orbitStories } from './orbit-stories.js';
 import { showStory } from './story-reader.js';
@@ -575,7 +576,7 @@ const passTime=new Intl.DateTimeFormat('zh-CN',{
   timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,
 });
 const passPanel=$('orbital-pass');
-let stories, passenger;
+let stories, passenger, syncMoon;
 const crafts=[...$('orbit-stories').querySelectorAll('[data-craft]')];
 function showMemory(id) {
   showStory(archive,stories,id,updateCaptions);
@@ -715,7 +716,8 @@ $('mars-site').onclick=()=>graphics?.focusRover();
 function updateObservedClock(clock) {
   if(!clock)delete document.body.dataset.tracking;
   else if(document.body.dataset.tracking!==clock.id)document.body.dataset.tracking=clock.id;
-  $('observed-clock').hidden=!clock;
+  syncMoon?.(clock);
+  $('observed-clock').hidden=!clock || clock.memory;
   if(!clock){describeNeighbor(null);return;}
   const separation='距'+observedNames[state]+'中心 '+distanceText.format(clock.distance)+' 公里';
   const detail=clock.id==='moon' && clock.phase!=null ? '地心视角亮面 '+(clock.phase*100).toFixed(1)+'%' :
@@ -809,6 +811,7 @@ async function run() {
       else if(archive.restoreBrowse())history.replaceState(null,'',location.pathname+location.search+recordCloseHash);
     },
   });
+  syncMoon=moonJournal(store.logs,date=>archive.open('logs','全部',{date}),(stamp,times)=>graphics?.lunarDate(stamp,times));
   journal=new Journal(store,archive,(index,count)=>graphics?.trailDate(index,count));
   timeline=new Timeline(store,(day)=>{
     cutoff=day;filterSpace();

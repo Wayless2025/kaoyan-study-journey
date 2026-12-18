@@ -217,3 +217,21 @@ for(const [width,height] of [[1440,900],[390,844],[320,568],[844,390]]) {
   assert.ok(Math.abs(screen.x)<1 && Math.abs(screen.y)<1 && Math.abs(screen.z)<1);
 }
 console.log('核验行星遮挡、土星极半径和横竖屏地月同框，取景不改变坐标');
+
+const {lunarEntries}=await import('../src/moon-journal.js');
+const {lunarAppearance}=await import('../src/space/observed-orbits.js');
+const {tdbFromUtc}=await import('../src/space/ephemeris.js');
+const historyTable=(await import('../assets/observation/lunar-journal.json',{with:{type:'json'}})).default;
+const times=lunarEntries([
+  {date:'2026-12-08',archivedAt:'2026-12-09 00:42:00（北京时间，UTC+8）'},
+  {date:'2026-11-25',archivedAt:'2026-11-25 23:59:39（北京时间，UTC+8）'},
+  {date:'2026-12-13',archivedAt:''},
+]);
+assert.equal(times.length,2);
+assert.equal(times[1].log.date,'2026-12-08');
+assert.equal(times[1].stamp,Date.parse('2026-12-08T16:42:00Z')/1000);
+const phases=times.map(({stamp})=>lunarAppearance(historyTable,stamp,ephemerisAt('english',tdbFromUtc(stamp))));
+assert.ok(phases[0].phase>.97 && phases[0].phase<.99);
+assert.ok(phases[1].phase<.005 && !phases[1].waxing);
+assert.equal(lunarAppearance(historyTable,0,{}),null);
+console.log('核验跨午夜日志、归档时区、月相盈亏及星历边界');

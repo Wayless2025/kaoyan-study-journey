@@ -832,3 +832,44 @@ body[data-tracking] :is(#brief-tag,#brief-title,#brief-summary,#brief-recent) { 
   body[data-tracking][data-scene="orbit"] #brief { bottom:3.55rem; }
   body[data-tracking] #tracked-distance { font-size:.72rem; }
 }
+
+#moon-journal { font-variant-numeric:tabular-nums; }
+#moon-start { color:#f0d6b4; margin-right:1rem; font-size:.88rem; padding: .65rem 0; }
+#moon-start:hover, #moon-controls button:hover { color:white; }
+#moon-study, #moon-time, #moon-error { font-size:.79rem; color:#b7c4d2; }
+#moon-study { color:#ecd1ab; }
+#moon-reader { margin-top:1.45rem; }
+#moon-poem { margin:.54rem 0; font:1.17rem/1.7 'Songti SC','SimSun',serif; text-wrap:balance; }
+#moon-controls { display:flex; align-items:center; margin-top:.7rem; gap:.3rem; }
+#moon-controls button { padding:0 .47rem; min-height:44px; min-width:44px; font-size:.86rem; color:#e5c9a4; margin:0; }
+#moon-controls button:disabled { opacity:.36; }
+body[data-lunar-memory] #brief > button, body[data-lunar-memory] #tracked-type,
+body[data-lunar-memory] #track-back { display:none; }
+@media(max-width:700px),(max-height:550px) {
+  body[data-tracking="moon"] #brief > button { display:none; }
+  #moon-reader { margin-top:.6rem; }
+  #moon-poem { font-size:.94rem; margin:.25rem 0; }
+  #moon-time,#moon-study { font-size:.72rem; }
+  #moon-controls { margin-top:.12rem; }
+  body[data-lunar-memory] #tracked-name { font-size:1.18rem; }
+}
+@media(max-height:700px) and (orientation:portrait), (max-height:480px) {
+  body[data-lunar-memory] #tracked-name { position:absolute; clip-path:inset(50%); }
+  body[data-lunar-memory] #tracked-distance { margin:.2rem 0; }
+  #moon-reader { margin-top:.15rem; }
+  #moon-poem { font-size:.87rem; line-height:1.42; }
+}
+
+#moon-controls button,#moon-phases button { background:none; border:0; border-radius:0; }
+#moon-controls button:hover { background:#ecceaa12; }
+#moon-controls button:first-child { margin-left:-.6rem; }
+#moon-phases { display:flex; align-items:center; max-width:100%; width:max-content; margin-top:.72rem; }
+#moon-phases button { flex:1; min-width:0; padding:12px 5px; margin:0; border-bottom:1px solid var(--rule); color:#a9b1bf; }
+#moon-phases svg { width:15px; height:15px; display:block; border-radius:50%; background:#222933; fill:currentColor; }
+#moon-phases button:is(:hover,:focus-visible,[aria-pressed=true]) { color:#ffe1bb; border-color:currentColor; }
+#moon-phases button[aria-pressed=true] svg { outline:1px solid currentColor; outline-offset:3px; }
+@media(max-width:1040px),(max-height:620px) { #moon-phases { display:none; } }
+@media(max-width:380px) and (max-height:650px) {
+  body[data-tracking="moon"] #sky-neighbors button[data-position="selected"] { transform:none!important; top:6.6rem; left:.35rem; }
+  body[data-tracking="moon"] #sky-neighbors i { display:none; }
+}
