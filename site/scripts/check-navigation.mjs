@@ -235,3 +235,36 @@ assert.ok(phases[0].phase>.97 && phases[0].phase<.99);
 assert.ok(phases[1].phase<.005 && !phases[1].waxing);
 assert.equal(lunarAppearance(historyTable,0,{}),null);
 console.log('核验跨午夜日志、归档时区、月相盈亏及星历边界');
+
+{
+  const {createUploader}=await import('../src/space/upload.js');
+  const {DataTexture}=await import('three');
+  const life=new AbortController(),events=[];
+  const renderer={
+    initTexture(t){events.push(['reserve',t.source.dataReady]);},
+    copyTextureToTexture(source,destination,region,offset) {
+      events.push([region.min.y,region.max.y,offset.y,destination.generateMipmaps,
+        source.image.data===destination.image.data]);
+    },
+  };
+  const original=globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame=fn=>queueMicrotask(fn);
+  try {
+    const upload=createUploader(renderer,life.signal);
+    const texture=new DataTexture(new Uint8Array(4096*2051*4),4096,2051);
+    texture.generateMipmaps=true;
+    assert.equal(await upload(texture),texture);
+    assert.deepEqual(events.shift(),['reserve',false]);
+    assert.equal(events.length,9);
+    events.forEach((row,i)=>assert.deepEqual(row,[i*256,Math.min((i+1)*256,2051),i*256,i===8,true]));
+    assert.ok(texture.source.dataReady);
+    const stopped=upload(texture);
+    life.abort();
+    await assert.rejects(stopped,{name:'AbortError'});
+    assert.equal(events.length,9);
+  } finally {
+    if(original)globalThis.requestAnimationFrame=original;
+    else delete globalThis.requestAnimationFrame;
+  }
+}
+console.log('核验分块上传的行边界、最终多级纹理和提前取消');

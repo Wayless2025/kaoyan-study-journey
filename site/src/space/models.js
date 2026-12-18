@@ -14,7 +14,7 @@ export function releaseModel(model) {
   for(const texture of textures)texture.dispose();
 }
 
-export function createModelLoader() {
+export function createModelLoader(prepare) {
   let decoder,ready,disposed=false;
   return {
     async load(name) {
@@ -37,6 +37,7 @@ export function createModelLoader() {
       scene.position.sub(bounds.getCenter(new THREE.Vector3()));
       centered.add(scene);
       centered.scale.setScalar(2/span);
+      await prepare(centered);
       return centered;
     },
     dispose(){disposed=true;decoder?.dispose();},

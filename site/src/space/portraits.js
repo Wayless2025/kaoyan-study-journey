@@ -20,30 +20,40 @@ export function craftPortraits(root,observed,schedule) {
     slot.materials.clear();
     slot.holder.clear();
   }
-  function prepare(slot) {
+  function prepare(slot,renderer) {
     const entry=observed.entries.get(slot.id);
     observed.prepare(slot.id);
     const source=entry.model ?? entry.mesh;
     if(slot.current===source)return;
-    release(slot);
     slot.current=source;
+    const materials=new Map();
     const copy=source.clone();
     copy.visible=true;
     const colors=new Map(entry.palette);
     function independent(material) {
-      if(!slot.materials.has(material)) {
+      if(!materials.has(material)) {
         const clone=material.clone();
         if(colors.has(material))clone.color.copy(colors.get(material));
         // In the catalogue the spacecraft is lit by the studio key and rim.
         if(clone.metalness!=null)clone.metalness=Math.min(.45,clone.metalness);
-        slot.materials.set(material,clone);
+        materials.set(material,clone);
       }
-      return slot.materials.get(material);
+      return materials.get(material);
     }
     copy.traverse(child=>{
       if(child.material)child.material=Array.isArray(child.material) ? child.material.map(independent) : independent(child.material);
     });
-    slot.holder.add(copy);
+    // Keep the last portrait until the model has linked under studio lighting.
+    renderer.compileAsync(copy,camera,scene).catch(()=>{}).then(()=>{
+      if(slot.current!==source){
+        for(const material of materials.values())material.dispose();
+        return;
+      }
+      release(slot);
+      slot.materials=materials;
+      slot.holder.add(copy);
+      schedule();
+    });
   }
 
   let dirty=true, active=false;
@@ -67,7 +77,7 @@ export function craftPortraits(root,observed,schedule) {
       for(const slot of slots) {
         const {left,bottom,width,height:h}=slot.rect;
         if(!width || !h)continue;
-        prepare(slot);
+        prepare(slot,renderer);
         for(const item of slots)item.holder.visible=item===slot;
         const angle=Math.sin(seconds*.22)*.42;
         if(slot.id==='iss')slot.holder.rotation.set(.25,1.18+angle*.62,.4,'ZXY');
@@ -87,6 +97,6 @@ export function craftPortraits(root,observed,schedule) {
   }
   return {draw,measure,dispose() {
     observer.disconnect();
-    for(const slot of slots)release(slot);
+    for(const slot of slots){slot.current=null;release(slot);}
   }};
 }

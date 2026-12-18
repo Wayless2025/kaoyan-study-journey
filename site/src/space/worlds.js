@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { astronomicalUnitKm, chartUnitsPerAU, heliocentric, physicalBodies, rotationAngles, sampledOrbit, saturnRingBounds, tdbFromUtc, utcFromTdb } from './ephemeris.js';
 import { alignSphere, sampleEarthFrame } from './frames.js';
 import { releaseModel } from './models.js';
+import { createUploader } from './upload.js';
 import { textureDecoder } from './decoder.js';
 import { textureSlot } from './texture-slot.js';
 import { earthOptics } from './earth-optics.js';
@@ -83,6 +84,7 @@ export function createTextureCache(renderer) {
   const loader = new THREE.TextureLoader();
   const decoder=textureDecoder();
   const lifetime=new AbortController();
+  const upload=createUploader(renderer,lifetime.signal);
   const largeMaps=new Set(['earth-detail','cities-8192','field-8192','moon-albedo','moon-terrain','earth-cloud-observed','earth-cloud-grid']);
   async function read(name) {
     const url=`./assets/worlds/${name}.webp`;
@@ -126,7 +128,7 @@ export function createTextureCache(renderer) {
           texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
           texture.wrapS = THREE.RepeatWrapping;
           texture.anisotropy = anisotropy;
-          return texture;
+          return upload(texture);
         }).catch((error)=>{
           if(textures.get(name)===promise) textures.delete(name);
           throw error;

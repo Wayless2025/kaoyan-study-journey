@@ -171,7 +171,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   const renderbufferLimit=gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
   const maximumViewport=Array.from(gl.getParameter(gl.MAX_VIEWPORT_DIMS),(limit)=>Math.min(limit,renderbufferLimit));
   const metrics=frameMetrics();
-  const models=createModelLoader();
+  const models=createModelLoader(model=>renderer.compileAsync(model,camera,world).catch(()=>{}));
   const planets = createWorlds(world,assets,schedule,models,priority);
   planets.update(day,0,0);
   const siteDirection=new THREE.Vector3(), siteNormal=new THREE.Vector3(), arrowAxis=new THREE.Vector3(0,0,1);
@@ -208,7 +208,20 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   let layoutDpr;
   const idle = window.requestIdleCallback ?? ((callback) => setTimeout(callback, 150));
   const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
-  let precompile;
+  let precompile,linkJob;
+  function primeMarkers() {
+    if(disposed)return;
+    // r180 defers attribute and uniform discovery until the first draw even
+    // after KHR_parallel_shader_compile succeeds. Resolve the study glyphs
+    // before arrival, when the render queue is still short.
+    linkJob=idle(()=>{
+      if(disposed || gl.isContextLost())return;
+      world.traverse(object=>{
+        if(object.isPoints && object.geometry.hasAttribute('glyph'))
+          renderer.properties.get(object.material).currentProgram?.getUniforms?.();
+      });
+    },{timeout:900});
+  }
   let skyExposure=.38;
   let starExposure=.84;
 
@@ -865,7 +878,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     window.addEventListener('online',loadFullResolution,events);
     precompile=idle(()=>{
       if (disposed) return;
-      renderer.compileAsync(world,camera).catch(()=>{});
+      renderer.compileAsync(world,camera).then(primeMarkers).catch(()=>{});
       for(const id of ['politics','math','computing','exam']) planets.load(id);
     },{timeout:1400});
   });
@@ -1198,6 +1211,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     },
     dispose(){
       disposed=true; clearInterval(observationClock); cancelAnimationFrame(frame); if(precompile)cancelIdle(precompile);
+      if(linkJob)cancelIdle(linkJob);
       listener.abort();observer.disconnect();
       trail.dispose();sunrise.dispose();stars.dispose();dust.dispose();locators.dispose();exhibits.dispose();observed.dispose();satellites.dispose();planets.dispose();models.dispose();assets.dispose();
       roverSiteMarker.geometry.dispose();roverSiteMarker.material.dispose();
