@@ -225,17 +225,26 @@ const cloudSampling=`
   uniform sampler2D cloud;
   uniform sampler2D referenceMask;
   uniform vec4 gridTransform;
+  vec2 periodicGradient(vec2 delta) {
+    // Across the antimeridian .999 → .001 spans .002, not -.998.
+    return vec2(delta.x-floor(delta.x+.5),delta.y);
+  }
   float cloudAt(vec2 uv,float bias) {
+    float footprint=exp2(bias);
+    vec2 dx=periodicGradient(dFdx(uv))*footprint;
+    vec2 dy=periodicGradient(dFdy(uv))*footprint;
     float result=0.;
-    if(gridTransform.x==0.)result=texture2D(cloud,uv,bias).r;
+    if(gridTransform.x==0.)result=textureGrad(cloud,uv,dx,dy).r;
     else {
       float lat=(uv.y-.5)*3.14159265;
       float s=clamp(sin(lat),-.96,.96);
       float mercator=.5*log((1.+s)/(1.-s));
       vec2 grid=vec2(uv.x,mercator)*gridTransform.xz+gridTransform.yw;
-      vec2 sampleRG=texture2D(cloud,grid,bias).rg;
+      vec2 gx=vec2(dx.x*gridTransform.x,dFdx(grid.y)*footprint);
+      vec2 gy=vec2(dy.x*gridTransform.x,dFdy(grid.y)*footprint);
+      vec2 sampleRG=textureGrad(cloud,grid,gx,gy).rg;
       float fade=1.-smoothstep(1.134464,1.268854,abs(lat));
-      float substitute=texture2D(referenceMask,uv,bias).r;
+      float substitute=textureGrad(referenceMask,uv,dx,dy).r;
       result=fade*sampleRG.r+(1.-fade*sampleRG.g)*substitute;
     }
     return result;
@@ -335,7 +344,8 @@ const planetFragment = `
       cloudMask = cloudAt(cloudUV,0.);
       shadow *= 1. - .49 * smoothstep(.10,.84,cloudMask) * dawn;
       float neutral = dot(surface, vec3(.2126,.7152,.0722));
-      surface = mix(surface,vec3(neutral),.11+.22*smoothness);
+      surface = mix(surface,vec3(neutral),.10+.08*smoothness);
+      surface *= mix(vec3(1.),vec3(.72,.95,1.21),smoothness);
     }
     if (martian > .5) {
       float neutral = dot(surface,vec3(.2126,.7152,.0722));
@@ -376,7 +386,7 @@ const planetFragment = `
       float waterFresnel=.0204+.9796*pow(1.-max(0.,dot(toEye,halfAngle)),5.);
       float glint=min(.46,distribution*waterFresnel/(4.*max(.075,eyeAngle)));
       glint*=smoothness*shadow*sunlightGain*smoothstep(0.,.038,elevation);
-      vec3 skylight=vec3(.042,.060,.094)*smoothstep(-.14,.50,elevation)*(.72+.28*shadow);
+      vec3 skylight=vec3(.042,.082,.145)*smoothstep(-.14,.50,elevation)*(.72+.28*shadow);
       vec3 lit=(surface*daylight*sunlightGain*shadow+glint)*fromSun;
       vec3 cities=texture2D(night,tex).rgb*.35;
       if(cityAtlas>.5){
@@ -430,29 +440,35 @@ const cloudFragment = `
       float height=i==0 ? .00235 : i==1 ? .00130 : .00047;
       float shell=1.+height;
       float intersection=shell*shell-miss;
-      if(intersection<0.)continue;
-      vec3 location=eye+ray*(-beam-sqrt(intersection));
+      // Keep the four fragment lanes together for texture derivatives.
+      // A divergent continue inside the layer loop can force mip level 0
+      // on ANGLE, outlining cloud cells even at a full-disc distance.
+      vec3 location=eye+ray*(-beam-sqrt(max(0.,intersection)));
       vec3 n=location/shell;
       float incidence=dot(n,toSun);
       float edge=clamp(-dot(n,ray),.11,1.);
       vec2 sampleUV=uvAt(n);
       float coverage=cloudAt(sampleUV,0.);
       float wide=cloudAt(sampleUV,1.65);
-      float mask=mix(coverage,wide,.19);
-      float threshold=i==0?.31:i==1?.13:.04;
-      float depth=(i==0?.48:i==1?.65:.67)*smoothstep(threshold,1.,mask);
-      depth*=.69+.31*mask;
-      float alpha=1.-exp(-depth*inversesqrt(edge));
-      float lit=smoothstep(-.00465,.00465,incidence-earthHorizon(height));
+      // Coverage is a pixel average. Convert it to optical depth once,
+      // splitting extinction across high, middle and low clouds. In a
+      // vertical column the three transmittances multiply to 1 - .955 × coverage.
+      float mask=clamp(mix(coverage,wide,.14),0.,1.);
+      float high=.08+.29*mask;
+      float middle=.26+.13*mask;
+      float portion=i==0?high:i==1?middle:1.-high-middle;
+      float depth=-log(1.-.955*mask)*portion;
+      float alpha=step(0.,intersection)*(1.-exp(-depth*inversesqrt(edge)));
+      float lit=smoothstep(-solarDisc,solarDisc,incidence-earthHorizon(height));
       float direct=.93*daylightOfDisc(incidence)+.067*lit*(.35+.65*forward);
       vec3 fromSun=earthTransmission(earthColumn(height,incidence));
       vec3 toCamera=earthTransmission(earthColumn(height,edge));
       vec3 raised=normalize(n+toSun*.0016/max(.17,abs(incidence)));
-      float shade=smoothstep(.30,.90,cloudAt(uvAt(raised),0.));
-      float occlusion=(1.-.28*(1.-transparency))*(1.-.31*shade);
+      float shade=cloudAt(uvAt(raised),0.);
+      float occlusion=(1.-.36*(1.-transparency))*(1.-.38*shade);
       // Local contrast and soft self-shadow from the same coverage field.
-      occlusion*=clamp(.80+.66*(coverage-wide)+.14*mask,.42,1.18);
-      vec3 indirect=vec3(.029,.050,.085)+vec3(.084,.115,.162)*max(0.,dot(n,moonlight));
+      occlusion*=clamp(.76+.81*(coverage-wide)+.19*mask,.36,1.18);
+      vec3 indirect=vec3(.019,.039,.080)+vec3(.084,.115,.162)*max(0.,dot(n,moonlight));
       vec3 light=indirect*(.58+.42*mask)*occlusion+sunlightGain*openSun(body+location*radius,toSun)*direct*fromSun*occlusion;
       scatter+=transparency*alpha*light*toCamera;
       transparency*=1.-alpha;
@@ -552,7 +568,7 @@ const atmosphereFragment = `
       float grazing=length(cross(eye/radius,ray))-1.;
       float airglow=exp(-abs(grazing-.0137)*780.)*(1.-smoothstep(-.28,.04,dot(normalize(eye),direction)));
       vec3 twilight=vec3(.002,.009,.015)*airglow+nightEmission(eye/radius,ray,direction);
-      gl_FragColor = vec4(1.-exp(-scatter*4.3*sunlightGain)+twilight,.95);
+      gl_FragColor = vec4(1.-exp(-scatter*vec3(3.8,5.1,6.9)*sunlightGain)+twilight,.95);
     } else if(martian > .5) {
       float depth = 0.;
       const float steps = float(AIR_SAMPLES);
