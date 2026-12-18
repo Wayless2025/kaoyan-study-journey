@@ -2,11 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { astronomicalUnitKm, chartUnitsPerAU, eclipseLight, obliquity, physicalBodies, rotationAngles } from './ephemeris.js';
 import { alignSphere } from './frames.js';
+import { createMoon } from './lunar.js';
 import { createTitanHaze } from './titan-haze.js';
 import { releaseModel } from './models.js';
 
 export const observedCatalog=[
-  {id:'moon', parent:'english', name:'月球', radius:1737.4, texture:'moon-lroc', period:27.32*24},
+  {id:'moon', parent:'english', name:'月球', radius:1737.4, period:27.32*24},
   {id:'iss', parent:'english', name:'国际空间站', artificial:true, period:1.55},
   {id:'hubble', parent:'english', name:'哈勃空间望远镜', artificial:true, period:93.97/60},
   {id:'bepi', parent:'math', name:'贝皮科伦坡号', artificial:true, period:9},
@@ -167,6 +168,7 @@ function spacecraft(id) {
 export function createObservedOrbits(world, planets, assets, redraw, terrestrialFrame, models) {
   const entries=new Map();
   const sphere=new THREE.SphereGeometry(1,48,30);
+  const moon=createMoon(assets,redraw);
   const vector=new THREE.Vector3(), previous=new THREE.Vector3();
   const solarDirection=new THREE.Vector3(),velocity=new THREE.Vector3();
   const sunRay=new THREE.Vector3(), penumbraNormal=new THREE.Vector3();
@@ -206,7 +208,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
   }
   for(const info of observedCatalog) {
     const color=info.id==='titan' ? '#be986d' : info.id==='enceladus' ? '#c0c9d4' : '#b1ada6';
-    const mesh=info.artificial ? spacecraft(info.id) :
+    const mesh=info.id==='moon' ? moon.mesh : info.artificial ? spacecraft(info.id) :
       new THREE.Mesh(sphere,new THREE.MeshLambertMaterial({color}));
     const group=new THREE.Group();
     group.add(mesh);
@@ -302,6 +304,8 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       if(info.id==='moon') {
         const cosine=THREE.MathUtils.clamp(-vector.dot(sunRay)/(sunRay.length()*item.distance),-1,1);
         item.phase=(1+cosine)/2;
+        alignSphere(group.quaternion,rotationAngles('moon',days));
+        moon.update(group.quaternion,sunRay,vector,item.solarVisibility,item.phase,tracked==='moon');
         const angle=Math.acos(cosine);
         const phase=(Math.sin(angle)+(Math.PI-angle)*cosine)/Math.PI;
         moonlight.copy(vector).setLength(phase*item.solarVisibility*(384400/item.distance)**2);
@@ -310,8 +314,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       group.position.copy(vector);
       if(info.artificial) {
         if(interpolateObserved(data,stamp-20,previous))group.lookAt(toDisplay(body,previous,exact,physicalSpacing));
-      } else if(info.id==='moon')alignSphere(group.quaternion,rotationAngles('moon',days));
-      else group.lookAt(body.position);
+      } else if(info.id!=='moon')group.lookAt(body.position);
       const physical=physicalBodies[info.parent];
       const radius=exact ? (info.radius??.045)*chartUnitsPerAU/astronomicalUnitKm :
         tracked===info.id ? info.artificial ? .34 : Math.max(.19,body.entry.radius*info.radius/physical.radiusKm) :
@@ -436,6 +439,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     available(id,stamp){return interpolateObserved(trajectories?.[id],stamp,vector);},dispose(){
     disposed=true;
     lifetime.abort();
+    moon.dispose();
     world.remove(ground);
     for(const object of [subpoint,groundLine]){object.geometry.dispose();object.material.dispose();}
     const geometries=new Set([sphere]),materials=new Set();

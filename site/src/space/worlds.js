@@ -83,7 +83,7 @@ export function createTextureCache(renderer) {
   const loader = new THREE.TextureLoader();
   const decoder=textureDecoder();
   const lifetime=new AbortController();
-  const largeMaps=new Set(['earth-detail','cities-8192','field-8192','earth-cloud-observed','earth-cloud-grid']);
+  const largeMaps=new Set(['earth-detail','cities-8192','field-8192','moon-albedo','moon-terrain','earth-cloud-observed','earth-cloud-grid']);
   async function read(name) {
     const url=`./assets/worlds/${name}.webp`;
     if(typeof createImageBitmap!=='function' || name==='earth-low')return loader.loadAsync(url);
@@ -224,15 +224,19 @@ const cloudSampling=`
   uniform sampler2D referenceMask;
   uniform vec4 gridTransform;
   float cloudAt(vec2 uv,float bias) {
-    if(gridTransform.x==0.)return texture2D(cloud,uv,bias).r;
-    float lat=(uv.y-.5)*3.14159265;
-    float s=clamp(sin(lat),-.96,.96);
-    float mercator=.5*log((1.+s)/(1.-s));
-    vec2 grid=vec2(uv.x,mercator)*gridTransform.xz+gridTransform.yw;
-    vec2 sampleRG=texture2D(cloud,grid,bias).rg;
-    float fade=1.-smoothstep(1.134464,1.268854,abs(lat));
-    float substitute=texture2D(referenceMask,uv,bias).r;
-    return fade*sampleRG.r+(1.-fade*sampleRG.g)*substitute;
+    float result=0.;
+    if(gridTransform.x==0.)result=texture2D(cloud,uv,bias).r;
+    else {
+      float lat=(uv.y-.5)*3.14159265;
+      float s=clamp(sin(lat),-.96,.96);
+      float mercator=.5*log((1.+s)/(1.-s));
+      vec2 grid=vec2(uv.x,mercator)*gridTransform.xz+gridTransform.yw;
+      vec2 sampleRG=texture2D(cloud,grid,bias).rg;
+      float fade=1.-smoothstep(1.134464,1.268854,abs(lat));
+      float substitute=texture2D(referenceMask,uv,bias).r;
+      result=fade*sampleRG.r+(1.-fade*sampleRG.g)*substitute;
+    }
+    return result;
   }
 `;
 

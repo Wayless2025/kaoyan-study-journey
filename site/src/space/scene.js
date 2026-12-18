@@ -36,7 +36,7 @@ const cinemaFraming={
 const initialOrbit=(id)=>({yaw:.22,pitch:id==='computing'?.87:.44,zoom:id==='computing'?.93:1});
 const albedo={math:.142,english:.434,politics:.170,computing:.499};
 const observedFraming={
-  moon:{yaw:.26,pitch:.14,distance:6.8,center:-.075,sunward:.95},
+  moon:{distance:5.05,center:-.10},
   iss:{yaw:.37,pitch:.16,distance:5.8,center:-.065,sunward:.57},
   hubble:{yaw:.63,pitch:.31,distance:5.2,center:-.105,sunward:.29},
   titan:{yaw:.28,pitch:.35,distance:6.5,center:-.095,sunward:.72},
@@ -144,6 +144,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   const overview=Object.fromEntries(Object.entries(viewPresets).map(([mode,view])=>[mode,{...view}]));
   let {yaw,pitch,distance}=overview.study;
   const subjectViews = new Map();
+  const followView={yaw:0,pitch:0,zoom:1};
   let zoom=1;
   const mouse = new THREE.Vector2();
   const hover = new THREE.Vector2();
@@ -297,13 +298,19 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       const target=tracking.group.position;
       const azimuth=Math.atan2(target.x-item.position.x,target.z-item.position.z);
       const frame=observedFraming[tracked] ?? {yaw:.16,pitch:.29,distance:7.2,center:-.09,sunward:.8};
-      const distance=Math.max(1.72,tracking.group.scale.x*frame.distance)*(mobile.matches?1.24:1)*zoom;
-      const slope=clamp(frame.pitch+(pitch-.44)*.74,-orbitPitchLimit,orbitPitchLimit);
+      const portrait=camera.aspect<1;
+      const pad=portrait ? (tracked==='moon' ? Math.max(1.52,.70/camera.aspect) : 1.29) : 1;
+      const distance=Math.max(1.72,tracking.group.scale.x*frame.distance)*pad*followView.zoom;
+      // Begin at the sub-Earth point. The phase in the readout and the
+      // visible hemisphere now share the same origin before free orbit.
+      const latitude=tracked==='moon' ? Math.atan2(item.position.y-target.y,
+        Math.hypot(item.position.x-target.x,item.position.z-target.z)) : frame.pitch;
+      const slope=clamp(latitude+followView.pitch,-orbitPitchLimit,orbitPitchLimit);
       const sunlight=Math.atan2(-target.x,-target.z)-azimuth;
       const litAngle=clamp(Math.atan2(Math.sin(sunlight),Math.cos(sunlight)),-.92,.92);
-      const offset=frame.sunward ? litAngle*frame.sunward : frame.yaw;
-      return circularCamera(target,azimuth+offset+(yaw-.22)*.78,slope,distance,mobile.matches ? 0 : frame.center,
-        mobile.matches ? -.045 : 0);
+      const offset=tracked==='moon' ? Math.PI : frame.sunward ? litAngle*frame.sunward : frame.yaw;
+      return circularCamera(target,azimuth+offset+followView.yaw,slope,distance,portrait ? 0 : frame.center,
+        portrait ? .073 : 0);
     }
     const radius = item.entry.radius;
     const target = item.position;
@@ -686,7 +693,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       pinch=Math.max(1,Math.hypot(a.x-b.x,a.y-b.y));
       if(drag) drag.moved=true;
     }else if(pointers.size===1) {
-      drag={x:event.clientX,y:event.clientY,yaw,pitch,homeYaw:homeView.yaw,tilt:homeView.tilt,aim:pass?.angles,moved:false};
+      drag={x:event.clientX,y:event.clientY,yaw:tracked?followView.yaw:yaw,pitch:tracked?followView.pitch:pitch,homeYaw:homeView.yaw,tilt:homeView.tilt,aim:pass?.angles,moved:false};
     }
     canvas.setPointerCapture(event.pointerId);
   },events);
@@ -723,6 +730,11 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       schedule();
       return;
     }
+    if(tracked) {
+      followView.yaw=drag.yaw-dx*.006;
+      followView.pitch=clamp(drag.pitch+dy*.004,-orbitPitchLimit,orbitPitchLimit);
+      schedule();return;
+    }
     manualOrbit=true;
     yaw=drag.yaw-dx*.006;
     pitch=active==='trail' ? clamp(drag.pitch+dy*.004,.03,1.05)
@@ -752,6 +764,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
 
   function magnify(factor) {
     if (active==='map') distance=clamp(distance*factor,.46,2.2);
+    else if(tracked)followView.zoom=clamp(followView.zoom*factor,.52,1.8);
     else {manualOrbit=true;zoom=clamp(zoom*factor,.62,1.64);}
   }
   canvas.addEventListener('wheel',(event)=>{
@@ -780,6 +793,15 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       if(event.key==='ArrowRight')homeView.yaw+=.08;
       if(event.key==='ArrowUp')homeView.tilt=clamp(homeView.tilt-.02,-.08,.15);
       if(event.key==='ArrowDown')homeView.tilt=clamp(homeView.tilt+.02,-.08,.15);
+      schedule();return;
+    }
+    if(tracked && (event.key==='Home' || event.key.startsWith('Arrow'))) {
+      event.preventDefault();
+      if(event.key==='Home')Object.assign(followView,{yaw:0,pitch:0,zoom:1});
+      if(event.key==='ArrowLeft')followView.yaw-=radians(7);
+      if(event.key==='ArrowRight')followView.yaw+=radians(7);
+      if(event.key==='ArrowUp')followView.pitch=clamp(followView.pitch+.09,-orbitPitchLimit,orbitPitchLimit);
+      if(event.key==='ArrowDown')followView.pitch=clamp(followView.pitch-.09,-orbitPitchLimit,orbitPitchLimit);
       schedule();return;
     }
     if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','-','='].includes(event.key))return;
@@ -992,6 +1014,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     trackObserved(id){
       const item=observed.entries.get(id);
       if(!item || (!item.group.visible && tracked!==id) || item.info.parent!==active)return false;
+      Object.assign(followView,{yaw:0,pitch:0,zoom:1});
       tracked=tracked===id ? null : id;
       roverActive=false;
       resetObservedClock();
@@ -1099,6 +1122,8 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
         if(active==='trail')report.trail={index:trail.selected,dots:trail.screen(),day:trail.day};
         report.observed=[...observed.entries].filter(([,item])=>item.group.visible).map(([id,item])=>({
           id,name:item.info.name,distanceKm:item.distance,position:item.group.position.toArray(),ndc:item.group.position.clone().project(camera).toArray(),
+          ...(id==='moon' ? {colorWidth:item.mesh.material.uniforms.albedo.value?.image.width,
+            terrainWidth:item.mesh.material.uniforms.terrain.value?.image.width,faces:item.mesh.geometry.index.count/3} : {}),
           officialModel:Boolean(item.model), atmosphere:Boolean(item.haze?.visible), sunVisible:item.solarVisibility,
         }));
         report.catalogueStars=stars.count();

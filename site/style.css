@@ -821,3 +821,14 @@ body[data-tracking] :is(#brief-tag,#brief-title,#brief-summary,#brief-recent) { 
   .craft-copy>span { display:none; }
   #tracked-name { font-size:1.5rem; }
 }
+
+@media (max-width:700px) and (orientation:portrait) {
+  body[data-tracking] #track-back { display:none; }
+  body[data-tracking] #tracked-distance { font-size:.78rem; line-height:1.55; }
+}
+@media (max-height:660px) and (orientation:portrait) {
+  body[data-tracking] #tracked-type { display:none; }
+  body[data-tracking] #tracked-name { font-size:1.38rem; }
+  body[data-tracking][data-scene="orbit"] #brief { bottom:3.55rem; }
+  body[data-tracking] #tracked-distance { font-size:.72rem; }
+}
