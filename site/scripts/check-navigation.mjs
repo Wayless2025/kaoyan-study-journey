@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { textureSlot } from '../src/space/texture-slot.js';
+import { activity } from '../src/atlas-preview.js';
 import { Flight, pose } from '../src/space/flight.js';
 import { createHorizonCamera, positionAtlas } from '../src/space/compositions.js';
 import { earthAt } from '../src/space/trail.js';
@@ -323,3 +324,21 @@ console.log('核验分块上传的行边界、最终多级纹理和提前取消'
   }
 }
 console.log('核验窄屏四目标同时定位，避让导航、档案与相邻标签');
+
+{
+  const rows=[
+    {date:'2026-12-13',score:null},
+    {date:'2026-12-10',examDate:'2026-12-07',score:0},
+    {date:'2026-11-29',score:2},
+    {date:'',score:5},
+  ];
+  const series=activity(rows);
+  assert.deepEqual(series.weeks,[1,0,2]);
+  assert.equal(series.graded.score,0);
+  assert.equal(series.count,4);
+  const cut=activity(rows,'2026-12-07');
+  assert.equal(cut.count,2);
+  assert.equal(cut.last,'2026-12-07');
+  assert.deepEqual(activity(rows,'2026-11-01'),{count:0,weeks:[]});
+  console.log('核验星图周分布、无日期记录、零分、时间截点及跨周空档');
+}

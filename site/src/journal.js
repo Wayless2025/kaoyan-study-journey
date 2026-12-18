@@ -2,7 +2,7 @@ import {el} from './dom.js';
 
 const $=id=>document.getElementById(id);
 const labels=['扇贝','不背单词','刷词','墨墨政治'];
-const caption=entry=>entry.counts.flatMap((n,i)=>n==='—'?[]:[labels[i]+' '+n]).join(' · ');
+export const checkinCaption=entry=>entry.counts.flatMap((n,i)=>n==='—'?[]:[labels[i]+' '+n]).join(' · ');
 
 // Journal and check-in entries share chronological controls. They deliberately
 // keep separate dates and measures: a missing count is never treated as zero.
@@ -58,7 +58,7 @@ export class Journal {
     $('journal-date').textContent=day?.date ?? '所选日期前暂无记录';
     $('journal-count').textContent=count ? `${this.index+1} / ${count}` : '';
     const quote=$('journal-excerpt');
-    quote.textContent=day ? (this.type==='trail'?caption(day):day.poem) : '';
+    quote.textContent=day ? (this.type==='trail'?checkinCaption(day):day.poem) : '';
     this.slider.setAttribute('aria-valuetext',day?.date ?? '暂无记录');
     if(day && !this.cutoff)this.saved[this.type]=this.index;
     if(this.type==='trail')this.onChange(this.index,count);
@@ -73,7 +73,7 @@ export class Journal {
     if(!id?.startsWith('day/'))return false;
     const day=this.entries[Number(id.slice(4))];
     if(!day)return false;
-    tip.replaceChildren(el('strong',day.date),el('div',caption(day)));
+    tip.replaceChildren(el('strong',day.date),el('div',checkinCaption(day)));
     return true;
   }
   project(items) {

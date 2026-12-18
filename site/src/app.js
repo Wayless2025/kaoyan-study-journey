@@ -1,3 +1,4 @@
+import { createAtlasPreview } from './atlas-preview.js';
 import { Archive } from './archive.js';
 import { el, beijingDay, daysBetween, score } from './dom.js';
 import { hasWaypoint, learningRecord, matches, recordCounts, subjectOrbits, workDate, workTarget, workTitle } from './records.js';
@@ -20,6 +21,7 @@ const places=new Map([
   ['logs',{name:'日志',tag:'日志中继站 · 叙事场景',title:'备考日记'}],
 ]);
 const labels=new Map();
+const atlasPreview=createAtlasPreview($('chart-copy'));
 const observedNames={english:'地球',politics:'火星',math:'水星',computing:'土星'};
 const physicalNames={...observedNames,exam:'太阳'};
 const ephemerisFields=new Map();
@@ -76,6 +78,10 @@ function describe(id) {
 function showHover(id,point) {
   const tip=$('world-tip');
   const record=byTarget?.get(id);
+  if(state==='map' && mapMode==='study' && store && atlasPreview.show(id,record,physicalNames[id])) {
+    tip.hidden=true;
+    return;
+  }
   const name=places.get(id)?.name || (record && workTitle(record));
   const dateTip=journal?.hover(id,tip);
   tip.hidden=!(name || dateTip) || !store;
@@ -84,13 +90,7 @@ function showHover(id,point) {
   const y=Math.max(62,Math.min(point.y+13,innerHeight-105));
   tip.style.transform=`translate3d(${x}px,${y}px,0)`;
   if(dateTip)return;
-  const subject=places.get(id)?.subject;
-  const observatory=state==='map' && mapMode==='study' && subject;
-  tip.replaceChildren(el('strong',observatory ? `${name} · ${physicalNames[id]}` : name),el('div',describe(id)));
-  if(observatory) {
-    const recent=subjectRecords(subject).find((item)=>item.score!=null);
-    if(recent)tip.append(el('div',`近期 ${workTitle(recent)} · ${score(recent)}`,'tip-recent'));
-  }
+  tip.replaceChildren(el('strong',name),el('div',describe(id)));
 }
 
 function address(id) {
@@ -132,6 +132,8 @@ function filterSpace() {
     : '当前筛选下没有两条以上同类同满分的练习。';
   const {total,mapped}=recordCounts(store.practices,cutoff);
   const visibleCount=filteredMap ? recordCounts(mapRecords,cutoff).mapped : mapped;
+  if(map && mapMode==='study')atlasPreview.prepare(store,mapRecords,cutoff,places);
+  else atlasPreview.clear();
   if(map&&mapMode==='study')for(const [id,label] of labels) {
     const subject=places.get(id).subject;
     if(subject)label.dataset.works=recordCounts(mapRecords.filter((record)=>record.subject===subject),cutoff).mapped;
@@ -424,6 +426,7 @@ function fly(id,{writeHistory=true,onArrival}={}) {
   if (record && cutoff && (!workDate(record) || workDate(record)>cutoff)) timeline.close();
   if (record && !matches(record,scopes.get(record.subject) || {})) scopes.delete(record.subject);
   if (writeHistory && location.hash!==address(id)) history.pushState(null,'',location.pathname+location.search+address(id));
+  atlasPreview.clear();
   const token=++pending;
   target=id;
   const arrived=()=>{

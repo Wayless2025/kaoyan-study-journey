@@ -166,7 +166,15 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   const viewDirection=new THREE.Vector3(), eyeFromWorld=new THREE.Vector3(), sunlightVector=new THREE.Vector3();
   const raycaster = new THREE.Raycaster();
   const pointers = new Map();
-  let drag=null;
+  let drag=null, holdTimer=0;
+  function cancelPreview() {
+    clearTimeout(holdTimer);
+    if(drag?.preview) {
+      reportHover(null,{clientX:0,clientY:0});
+      drag.preview=false;
+      schedule();
+    }
+  }
   let pinch=0;
   let hoverProbe=null, hoverTime=0;
   let offsetX=Infinity, offsetY=Infinity;
@@ -722,6 +730,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
 
   canvas.addEventListener('pointerdown',(event)=>{
     if(event.button!==0 && event.pointerType!=='touch') return;
+    cancelPreview();
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});
     hoverProbe=null;
     reportHover(null,event);
@@ -731,6 +740,16 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       if(drag) drag.moved=true;
     }else if(pointers.size===1) {
       drag={x:event.clientX,y:event.clientY,yaw:tracked?followView.yaw:yaw,pitch:tracked?followView.pitch:pitch,homeYaw:homeView.yaw,tilt:homeView.tilt,aim:pass?.angles,moved:false};
+    }
+    if(active==='map' && mapMode==='study' && !controller.flying && pointers.size===1 && event.pointerType==='touch') {
+      holdTimer=setTimeout(()=>{
+        if(!drag || drag.moved || controller.flying)return;
+        const id=hit(event);
+        if(!id)return;
+        drag.preview=true;
+        reportHover(id,event);
+        schedule();
+      },410);
     }
     canvas.setPointerCapture(event.pointerId);
   },events);
@@ -755,6 +774,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     if(controller.flying) return;
     const dx=event.clientX-drag.x, dy=event.clientY-drag.y;
     if(Math.hypot(dx,dy)<6 && !drag.moved) return;
+    if(!drag.moved)cancelPreview();
     drag.moved=true;
     canvas.classList.add('grabbing');
     if(pass && drag.aim) {
@@ -780,7 +800,8 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   },events);
 
   function release(event) {
-    const tap=drag && !drag.moved && pointers.size===1;
+    const tap=drag && !drag.moved && !drag.preview && pointers.size===1;
+    cancelPreview();
     pointers.delete(event.pointerId);
     if(tap && event.type==='pointerup') {
       const id=hit(event);
@@ -954,6 +975,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
   }
 
   function flyTo(id, callback) {
+    cancelPreview();
     leavePass(false);
     if(id===active && !controller.flying){
       if(id==='home'){homeView.yaw=0;homeView.tilt=0;schedule();}
@@ -1129,6 +1151,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     },
     scoreGroup(group){satellites.scoreGroup(group);schedule();},
     mapMode(value,onArrival) {
+      cancelPreview();
       if(value===mapMode)return;
       if(active==='map') {
         Object.assign(overview[mapMode],{yaw,pitch,distance});
@@ -1240,7 +1263,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       return report;
     },
     dispose(){
-      disposed=true; clearInterval(observationClock); cancelAnimationFrame(frame); if(precompile)cancelIdle(precompile);
+      disposed=true; clearTimeout(holdTimer); clearInterval(observationClock); cancelAnimationFrame(frame); if(precompile)cancelIdle(precompile);
       if(linkJob)cancelIdle(linkJob);
       listener.abort();observer.disconnect();
       trail.dispose();sunrise.dispose();optics.dispose();stars.dispose();dust.dispose();locators.dispose();exhibits.dispose();observed.dispose();satellites.dispose();planets.dispose();models.dispose();assets.dispose();

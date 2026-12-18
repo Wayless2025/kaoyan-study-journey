@@ -130,7 +130,6 @@ body[data-map-mode="study"] .chart-copy { left: 5vw; top: clamp(5.65rem,12svh,8.
 body[data-map-mode="study"] #chart-title { font: 500 clamp(1.35rem,2.2vw,2.2rem)/1.15 var(--serif); letter-spacing: .11em; color: #edece6; margin-bottom: .54rem; }
 .chart-copy .map-key { display: none; gap: .7rem; color: #aeb8c7; font-size: .69rem; }
 body[data-map-mode="study"] .map-key { display: flex; }
-.tip-recent { margin-top: .35em; color: var(--data); }
 .brief h2 { font: 520 clamp(2.2rem,4.7vw,4.1rem)/1.12 var(--serif); letter-spacing: .05em; margin: 0; }
 .brief .eyebrow { color: var(--accent); font-weight: 450; letter-spacing: .18em; }
 .brief .primary { border-radius: 2rem; font-weight: 520; padding-inline: 1.38rem; }
@@ -1001,4 +1000,45 @@ body[data-map-mode="study"] .chart-copy #chart-count { color:#ddd5c9; letter-spa
 @media(max-height:520px) and (orientation:landscape) {
   body[data-map-mode="study"][data-scene="map"] #reset-view { left:-.3rem; }
   body[data-map-mode="study"] .chart-copy #chart-count { font-size:.61rem; }
+}
+
+/* Inspect a destination in the title's existing space, leaving the sky clear. */
+#chart-copy[data-preview] > :not(.atlas-reading), #chart-copy[data-preview]::before { visibility:hidden; }
+.atlas-reading {
+  position:absolute; top:0; left:0; width:min(21vw,17rem);
+  font-family:var(--display); animation:reveal .24s var(--ease) both;
+}
+.reading-subject { color:var(--accent); font-size:.75rem; letter-spacing:.1em; }
+.reading-value { display:flex; align-items:baseline; gap:.8rem; margin:.22rem 0; line-height:1.1; }
+.reading-value strong { font-size:clamp(1.6rem,4svh,2.9rem); font-weight:400; white-space:nowrap; }
+.reading-value span { color:var(--dim); font-size:.71rem; white-space:nowrap; }
+.reading-name {
+  display:-webkit-box; -webkit-line-clamp:2; overflow:hidden; -webkit-box-orient:vertical;
+  color:#e9e8e5; line-height:1.46; font-size:.82rem;
+}
+.week-counts { max-width:15rem; margin-top:.66rem; }
+.week-marks { display:flex; gap:3px; height:24px; align-items:flex-end; }
+.week-marks i { max-width:1.1rem; flex:1; background:#e1c19cbb; }
+.week-marks .empty-week { background:#c5c9cf52; }
+.week-axis { display:flex; justify-content:space-between; padding-top:.24rem; font-size:.61rem; color:#b4bcc8; }
+@media(max-width:960px),(max-height:760px) {
+  .week-counts { display:none; }
+  .reading-value strong { font-size:1.43rem; }
+  .reading-subject,.reading-value span,.reading-name { font-size:.69rem; letter-spacing:.02em; }
+}
+@media(orientation:portrait) {
+  .atlas-reading { width:44vw; max-width:21rem; }
+}
+@media(max-height:690px) {
+  .reading-name { -webkit-line-clamp:1; }
+  .reading-value { margin:0; }
+  .reading-value strong { font-size:1.12rem; }
+  .reading-name,.reading-value span,.reading-subject { font-size:.62rem; }
+}
+@media(max-height:520px) and (orientation:landscape) {
+  .atlas-reading { width:24vw; }
+  .reading-value strong { font-size:1rem; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .atlas-reading { animation:none; }
 }
