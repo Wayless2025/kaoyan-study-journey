@@ -873,3 +873,32 @@ body[data-lunar-memory] #track-back { display:none; }
   body[data-tracking="moon"] #sky-neighbors button[data-position="selected"] { transform:none!important; top:6.6rem; left:.35rem; }
   body[data-tracking="moon"] #sky-neighbors i { display:none; }
 }
+
+#journal #journal-phase { display:inline-flex; align-items:center; gap:.38rem; min-height:2.25rem; white-space:nowrap; color:var(--accent); }
+#journal-phase svg { width:21px; height:21px; border-radius:50%; fill:#ecdcc9; background:#28303b; outline:1px solid #d5dded32; }
+#journal #journal-phase:hover { color:white; }
+@media(max-width:370px) {
+  #journal-date { font-size:.92rem; }
+  #journal #journal-phase { font-size:.7rem; gap:.28rem; }
+  #journal-phase svg { width:16px; height:16px; }
+}
+
+#journal .journal-controls { display:grid; grid-template-columns:auto minmax(0,1fr) auto max-content; }
+#journal .journal-controls #journal-open { min-width:max-content; }
+@media(max-height:520px) {
+  body[data-place="logs"] #brief { padding:0; bottom:3.35rem; max-height:calc(100svh - 6.5rem); width:48vw; }
+  body[data-place="logs"] :is(#brief-tag,#brief-summary) { display:none; }
+  body[data-place="logs"] #brief-title { font-size:1.35rem; }
+  body[data-place="logs"] #journal { width:100%; margin:.2rem 0; }
+  body[data-place="logs"] #journal-excerpt { margin:.05rem 0; font-size:.86rem; line-height:1.4; }
+  body[data-place="logs"] .journal-head { margin:0; gap:.15rem; }
+  body[data-place="logs"] #journal-date { font-size:.87rem; }
+  body[data-place="logs"] #journal-phase { font-size:.72rem; gap:.22rem; }
+  body[data-place="logs"] #journal-phase svg { width:16px; height:16px; }
+  body[data-place="logs"] #brief > button { padding:.25rem .5rem; min-height:2.25rem; margin-left:0; font-size:.8rem; }
+}
+@media(max-height:650px) and (orientation:portrait) {
+  body[data-place="logs"] #brief-tag { display:none; }
+  body[data-place="logs"] #brief-title { font-size:1.45rem; }
+  body[data-place="logs"] #brief { bottom:4.2rem; }
+}

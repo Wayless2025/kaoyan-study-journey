@@ -716,7 +716,7 @@ $('mars-site').onclick=()=>graphics?.focusRover();
 function updateObservedClock(clock) {
   if(!clock)delete document.body.dataset.tracking;
   else if(document.body.dataset.tracking!==clock.id)document.body.dataset.tracking=clock.id;
-  syncMoon?.(clock);
+  syncMoon?.update(clock);
   $('observed-clock').hidden=!clock || clock.memory;
   if(!clock){describeNeighbor(null);return;}
   const separation='距'+observedNames[state]+'中心 '+distanceText.format(clock.distance)+' 公里';
@@ -811,8 +811,22 @@ async function run() {
       else if(archive.restoreBrowse())history.replaceState(null,'',location.pathname+location.search+recordCloseHash);
     },
   });
-  syncMoon=moonJournal(store.logs,date=>archive.open('logs','全部',{date}),(stamp,times)=>graphics?.lunarDate(stamp,times));
-  journal=new Journal(store,archive,(index,count)=>graphics?.trailDate(index,count));
+  syncMoon=moonJournal(store.logs,date=>archive.open('logs','全部',{date}),
+    (stamp,times)=>graphics?.lunarDate(stamp,times),times=>graphics?.lunarPhases(times),
+    select=>{
+      if(!graphics)return;
+      if(timeline.open)timeline.close();
+      fly('english',{onArrival(){
+        // A skipped flight can arrive before the next frame projects the Moon.
+        const token=pending;
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          if(token!==pending || !graphics || target!=='english')return;
+          trackNeighbor('moon');
+          if(document.body.dataset.tracking==='moon')select();
+        }));
+      }});
+    });
+  journal=new Journal(store,archive,(index,count)=>graphics?.trailDate(index,count),date=>syncMoon.showDate(date));
   timeline=new Timeline(store,(day)=>{
     cutoff=day;filterSpace();
     const selected=byTarget.get(target);

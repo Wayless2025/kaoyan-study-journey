@@ -351,8 +351,8 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     }
     const portrait=camera.aspect<1;
     if(item.entry.marker) return circularCamera(target,solarAngle+yaw+(id==='logs' ? 1.13 : .72),pitch*.72,
-      radius*(id==='logs' ? (portrait?Math.max(4.5,2.22/camera.aspect):3.42) : 5.85)*zoom,
-      portrait ? 0 : -.15,portrait ? .18 : 0);
+      radius*(id==='logs' ? (portrait?Math.max(4.5,2.94/camera.aspect):height<520?3.92:3.42) : 5.85)*zoom,
+      portrait ? 0 : height<520?-.218:-.15,portrait ? (height<660?.221:.18) : 0);
     if(item.entry.sun) {
       const earth=planets.bodies.get('english').ephemeris;
       const cinema=mapMode==='cinema';
@@ -1048,6 +1048,11 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       controller.start(()=>desired(active),()=>{},motion.matches,clearance);
       schedule();
       return Boolean(tracked);
+    },
+    async lunarPhases(times) {
+      const history=await observed.loadLunarArchive(times[0]);
+      if(!history || disposed)return null;
+      return times.map(t=>lunarAppearance(history,t,ephemerisAt('english',tdbFromUtc(t))));
     },
     async lunarDate(stamp,times) {
       if(tracked!=='moon' || observedReplay)return false;

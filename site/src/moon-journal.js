@@ -10,11 +10,11 @@ export function lunarEntries(logs) {
   }).sort((a,b)=>a.log.date.localeCompare(b.log.date));
 }
 
-export function moonJournal(logs,open,seek) {
+export function moonJournal(logs,open,seek,preview,visit) {
   const $=id=>document.getElementById('moon-'+id);
   const entries=lunarEntries(logs);
   const panel=$('journal'),start=$('start'),reader=$('reader'),prev=$('prev'),next=$('next');
-  let index=-1,request=0;
+  let index=-1,request=0,selection=0;
   const phases=$('phases');
   function renderPhases(positions) {
     const svg='http://www.w3.org/2000/svg';
@@ -60,7 +60,7 @@ export function moonJournal(logs,open,seek) {
     const ok=await seek(entries[i]?.stamp ?? null,phases.childElementCount ? null : entries.map(e=>e.stamp));
     if(token!==request || panel.hidden)return;
     if(!ok){$('error').hidden=false;return;}
-    if(Array.isArray(ok))renderPhases(ok);
+    if(Array.isArray(ok) && !phases.childElementCount)renderPhases(ok);
     display(i);
   }
   start.onclick=()=>choose(entries.length-1);
@@ -68,12 +68,34 @@ export function moonJournal(logs,open,seek) {
   next.onclick=()=>choose(index+1);
   $('now').onclick=()=>choose(-1);
   $('open').onclick=()=>{if(index>=0)open(entries[index].log.date);};
-  return (clock)=>{
+  function update(clock) {
     const visible=clock?.id==='moon' && entries.length>0 && clock.stamp==null;
     if(panel.hidden===!visible)return;
     panel.hidden=!visible;
     ++request;
     $('error').hidden=true;
     display(-1);
-  };
+  }
+  const link=document.getElementById('journal-phase');
+  async function showDate(date) {
+    const token=++selection;
+    link.hidden=true;
+    if(!date)return;
+    const i=entries.findIndex(row=>row.log.date===date);
+    if(i<0)return;
+    if(!phases.childElementCount) {
+      const positions=await preview(entries.map(e=>e.stamp));
+      if(!positions || token!==selection)return;
+      if(!phases.childElementCount)renderPhases(positions);
+    }
+    const item=phases.querySelector('[data-index="'+i+'"]');
+    if(!item)return;
+    const text=item.title.split(' · ')[1];
+    link.replaceChildren(item.firstChild.cloneNode(true),text,' ↗');
+    link.title='归档于 '+entries[i].local+' 北京时间，查看当时的月相';
+    link.setAttribute('aria-label',date+' 归档时的月相，'+text+'，进入月面');
+    link.hidden=false;
+    link.onclick=()=>visit(()=>choose(i));
+  }
+  return {update,showDate};
 }

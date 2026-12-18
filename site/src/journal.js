@@ -7,7 +7,8 @@ const caption=entry=>entry.counts.flatMap((n,i)=>n==='—'?[]:[labels[i]+' '+n])
 // Journal and check-in entries share chronological controls. They deliberately
 // keep separate dates and measures: a missing count is never treated as zero.
 export class Journal {
-  constructor(store,archive,onChange) {
+  constructor(store,archive,onChange,onLog) {
+    this.onLog=onLog;
     this.store=store;
     this.archive=archive;
     this.onChange=onChange;
@@ -28,6 +29,7 @@ export class Journal {
   show(type,cutoff){
     const entries=this.days[type];
     if(!entries){
+      this.onLog(null);
       this.panel.hidden=true;
       this.type=null;
       return;
@@ -60,6 +62,7 @@ export class Journal {
     this.slider.setAttribute('aria-valuetext',day?.date ?? '暂无记录');
     if(day && !this.cutoff)this.saved[this.type]=this.index;
     if(this.type==='trail')this.onChange(this.index,count);
+    this.onLog(this.type==='logs' ? day?.date : null);
   }
   select(id) {
     if(this.type!=='trail'||!id.startsWith('day/'))return false;
