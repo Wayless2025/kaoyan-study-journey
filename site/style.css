@@ -761,3 +761,63 @@ body:has(#observed-orbits[open],#score-series:not([hidden]),#destinations[open])
   .craft-copy>span { max-width:20vw; }
   .craft-model { width:2.6rem; }
 }
+
+#sky-neighbors { position:absolute; inset:0; pointer-events:none; }
+#sky-neighbors button { position:absolute; top:0; left:0; pointer-events:auto;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  width:110px; height:44px; padding:0; border:0; background:none; font-size:.82rem;
+  color:#e2e5e8; text-shadow:0 0 4px #010206,0 0 10px #000,0 1px 3px #000; }
+#sky-neighbors small { font:400 .71rem/1.4 var(--display); color:#c0ccd6; font-variant-numeric:tabular-nums; }
+#sky-neighbors i { pointer-events:none; position:absolute; top:50%; left:50%; height:1px;
+  background:currentColor; opacity:.55; transform-origin:0 50%; }
+#sky-neighbors i::after { content:""; display:block; position:absolute; top:-1px; right:0; width:3px; height:3px;
+  border-radius:50%; background:currentColor; }
+#sky-neighbors button[data-position="off"] small { color:#e9c498; }
+#sky-neighbors button:is(:focus-visible,:hover,[aria-pressed=true]) { color:#ffe0b5; }
+#sky-neighbors button[aria-pressed=true] small { text-decoration:underline; text-underline-offset:.32em; }
+body:not([data-scene="orbit"]) #sky-neighbors, body[data-pass-view] #sky-neighbors,
+body[data-quiet-observation] #sky-neighbors, body[data-tracking] #orbit-stories,
+body:has(#observed-orbits[open],#destinations[open],#score-series:not([hidden])) #sky-neighbors { display:none; }
+@media(max-width:700px),(max-height:520px) {
+  #sky-neighbors button { width:86px; font-size:.73rem; }
+  #sky-neighbors small { font-size:.65rem; }
+}
+
+body[data-tracking] :is(#brief-tag,#brief-title,#brief-summary,#brief-recent) { display:none; }
+#tracked-name { font-size:clamp(1.78rem,3.5vw,3.5rem); text-wrap:balance; }
+#tracked-distance { font-variant-numeric:tabular-nums; }
+#track-back { color:var(--accent); padding-inline:0; margin:0 0 .4rem; }
+#tracked-body { max-width:42vw; }
+@media(max-width:700px) { #tracked-body { max-width:90vw; } }
+@media(max-height:720px) and (max-width:700px) and (orientation:portrait) {
+  body[data-place="english"][data-scene="orbit"] .brief { bottom:4.65rem; }
+  body[data-place="english"] #brief-tag { display:none; }
+  body[data-place="english"] #brief-title { display:inline-block; font-size:1.4rem; }
+  body[data-place="english"] #brief-summary { display:inline; margin-left:.7rem; font-size:.75rem; }
+  body[data-place="english"][data-tracking] :is(#brief-title,#brief-summary) { display:none; }
+  body[data-place="english"] #brief-recent { margin:.06rem 0; }
+  body[data-place="english"] .brief :is(.primary,.text-action) { font-size:.72rem; padding-inline:.12rem; margin-inline:0 .28rem; }
+  body[data-place="english"] .brief .primary { padding-inline:.43rem; }
+  #orbit-stories { top:auto; bottom:12.15rem; }
+  #orbit-stories .craft { min-height:42px; }
+  .craft-model { width:2.65rem; }
+  .craft-copy>span { max-width:47vw; }
+  .craft .craft-ride { white-space:nowrap; }
+  #tracked-name { font-size:1.4rem; }
+}
+@media(max-height:520px) and (orientation:landscape) {
+  body[data-place="english"][data-scene="orbit"] .brief { bottom:3.2rem; padding:0; max-width:48vw; }
+  body[data-place="english"] #brief-tag { display:none; }
+  body[data-place="english"] #brief-title { font-size:1.5rem; }
+  body[data-place="english"] #brief-summary { font-size:.75rem; margin:.16rem 0; }
+  body[data-place="english"] .brief :is(.primary,.text-action) { font-size:.72rem; padding-inline:.24rem; margin-left:0; }
+  body[data-place="english"] .brief .primary { padding-inline:.5rem; }
+  #orbit-stories { left:5vw; top:3.45rem; gap:0; }
+  #orbit-stories .craft { min-height:36px; gap:.55rem; }
+  #orbit-stories .craft button { min-height:36px; white-space:nowrap; font-size:.7rem; }
+  .craft-model { width:2.6rem; }
+  .craft-copy { min-width:6rem; }
+  .craft-copy strong { font-size:.73rem; }
+  .craft-copy>span { display:none; }
+  #tracked-name { font-size:1.5rem; }
+}

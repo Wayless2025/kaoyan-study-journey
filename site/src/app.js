@@ -549,6 +549,11 @@ document.addEventListener('keydown',(event)=>{
     graphics?.changePass('exit');
     return;
   }
+  if(event.key==='Escape' && document.body.dataset.tracking && !$('observed-orbits').open) {
+    event.preventDefault();
+    trackNeighbor(document.body.dataset.tracking);
+    return;
+  }
   if(event.key==='Escape' && !['home','map'].includes(target)) {
     const record=byTarget.get(target);
     fly(record ? subjectOrbits.get(record.subject) : 'map');
@@ -639,6 +644,25 @@ function reportPass(data) {
   $('pass-play').hidden=data.complete;
   $('pass-live').hidden=live;
 }
+$('track-back').onclick=()=>trackNeighbor(document.body.dataset.tracking);
+function describeNeighbor(name,detail) {
+  $('tracked-body').hidden=!name;
+  $('brief').setAttribute('aria-labelledby',name?'tracked-name':'brief-title');
+  if(!name)return;
+  const subject=places.get(state)?.subject ?? '';
+  $('tracked-type').textContent=subject+'　/　'+observedNames[state]+' · '+(document.body.dataset.tracking==='rover'?'地表驻点':'近轨追踪');
+  $('tracked-name').textContent=name;
+  if($('tracked-distance').textContent!==detail)$('tracked-distance').textContent=detail;
+}
+function trackNeighbor(id) {
+  if(!graphics)return;
+  if(id==='rover') {graphics.focusRover();$('sky').focus({preventScroll:true});return;}
+  const focused=graphics.trackObserved(id);
+  for(const button of $('observed-list').querySelectorAll('[data-track]')) {
+    button.setAttribute('aria-pressed',String(focused && button.dataset.track===id));
+  }
+  if(!$('observed-orbits').open)$('sky').focus({preventScroll:true});
+}
 function renderObserved() {
   const list=$('observed-list');
   list.replaceChildren();
@@ -653,11 +677,9 @@ function renderObserved() {
   for(const {id,name} of options) {
     const button=el('button',name,'quiet');
     button.type='button';
-    button.setAttribute('aria-pressed','false');
-    button.onclick=()=>{
-      const focused=graphics.trackObserved(id);
-      for(const item of list.querySelectorAll('[aria-pressed]'))item.setAttribute('aria-pressed',String(item===button && focused));
-    };
+    button.dataset.track=id;
+    button.setAttribute('aria-pressed',String(document.body.dataset.tracking===id));
+    button.onclick=()=>trackNeighbor(id);
     if(id==='iss' || id==='hubble') {
       const row=el('div',null,'observatory-row');
       const enter=el('button','随轨飞行','quiet');
@@ -678,18 +700,27 @@ function renderRover() {
   button.hidden=state!=='politics' || !site;
   const active=Boolean(!button.hidden && site.active);
   button.setAttribute('aria-pressed',String(active));
+  if(active)document.body.dataset.tracking='rover';
+  else if(document.body.dataset.tracking==='rover')delete document.body.dataset.tracking;
   info.hidden=!active;
   $('observed-spacing').hidden=active;
   $('observed-spacing-note').hidden=active;
   if(active) {
+    describeNeighbor('毅力号','火星日 '+site.sol+' · '+site.latitude.toFixed(4)+'° N　'+site.longitude.toFixed(4)+'° E');
     info.querySelector('span').textContent='公开驻点 · 火星日 '+site.sol;
     info.querySelector('.mars-coordinates').textContent=site.latitude.toFixed(4)+'° N · '+site.longitude.toFixed(4)+'° E';
   }
 }
 $('mars-site').onclick=()=>graphics?.focusRover();
 function updateObservedClock(clock) {
+  if(!clock)delete document.body.dataset.tracking;
+  else if(document.body.dataset.tracking!==clock.id)document.body.dataset.tracking=clock.id;
   $('observed-clock').hidden=!clock;
-  if(!clock)return;
+  if(!clock){describeNeighbor(null);return;}
+  const separation='距'+observedNames[state]+'中心 '+distanceText.format(clock.distance)+' 公里';
+  const detail=clock.id==='moon' && clock.phase!=null ? '地心视角亮面 '+(clock.phase*100).toFixed(1)+'%' :
+    clock.speed!=null ? '相对速度 '+clock.speed.toFixed(2)+' km/s' : '';
+  describeNeighbor(clock.name,[separation,detail].filter(Boolean).join(' · '));
   const playing=Boolean(clock.playing);
   const recorded=clock.stamp!=null;
   const complete=recorded && clock.stamp>=clock.end;
@@ -802,7 +833,7 @@ async function run() {
     const {id}=locationTarget();
     const priority=subjectOrbits.get(byTarget.get(id)?.subject) ?? (places.has(id)||id==='map' ? id : 'home');
     graphics=module.startSpace({
-      canvas:$('sky'),portraits:$('orbit-stories'),labels,checkins:store.trail,records:store.practices,epoch:store.examDate,priority,onSelect:fly,
+      canvas:$('sky'),portraits:$('orbit-stories'),finder:$('sky-neighbors'),onTrack:trackNeighbor,labels,checkins:store.trail,records:store.practices,epoch:store.examDate,priority,onSelect:fly,
       onHover:showHover,
       onMonths:months=>journal.project(months),
       onSolar(date,ultraviolet) {

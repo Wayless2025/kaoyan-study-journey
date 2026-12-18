@@ -168,7 +168,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
   const entries=new Map();
   const sphere=new THREE.SphereGeometry(1,48,30);
   const vector=new THREE.Vector3(), previous=new THREE.Vector3();
-  const solarDirection=new THREE.Vector3();
+  const solarDirection=new THREE.Vector3(),velocity=new THREE.Vector3();
   const sunRay=new THREE.Vector3(), penumbraNormal=new THREE.Vector3();
   const subjects=[...planets.values()].filter(({entry})=>entry.subject);
   const ground=new THREE.Group();
@@ -228,6 +228,12 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     }).catch(()=>{item.detail=null;item.retryAt=performance.now()+10_000;});
   }
 
+  function relativeRadius(body,info) {
+    if(info.artificial)return .095;
+    const ratio=info.radius/physicalBodies[body.entry.id].radiusKm;
+    return Math.max(.067,body.entry.radius*ratio*(info.id==='moon'?1:.79));
+  }
+
   function toDisplay(body, kilometers, exact, physicalSpacing) {
     if(exact)return kilometers.multiplyScalar(chartUnitsPerAU/astronomicalUnitKm).add(body.position);
     const ratio=kilometers.length()/physicalBodies[body.entry.id].radiusKm;
@@ -267,7 +273,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       const {info,group,guide,haze}=item;
       const body=planets.get(info.parent);
       const data=trajectories?.[info.id];
-      group.visible=visible && (!fromEarth || info.id==='moon') && (parent===info.parent || parent==='map') && interpolateObserved(data,stamp,vector);
+      group.visible=visible && (!fromEarth || info.id==='moon') && (parent===info.parent || parent==='map') && interpolateObserved(data,stamp,vector,velocity);
       guide.visible=group.visible && parent===info.parent && tracked===info.id && !exact;
       if(!guide.visible)item.trailStep=null;
       if(!group.visible)continue;
@@ -281,9 +287,11 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
         }).catch(()=>{item.texture=undefined;});
       }
       item.distance=vector.length();
+      item.speed=velocity.length();
       satelliteLighting(item,body,vector);
       if(info.id==='moon') {
         const cosine=THREE.MathUtils.clamp(-vector.dot(sunRay)/(sunRay.length()*item.distance),-1,1);
+        item.phase=(1+cosine)/2;
         const angle=Math.acos(cosine);
         const phase=(Math.sin(angle)+(Math.PI-angle)*cosine)/Math.PI;
         moonlight.copy(vector).setLength(phase*item.solarVisibility*(384400/item.distance)**2);
@@ -297,7 +305,7 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
       const physical=physicalBodies[info.parent];
       const radius=exact ? (info.radius??.045)*chartUnitsPerAU/astronomicalUnitKm :
         tracked===info.id ? info.artificial ? .34 : Math.max(.19,body.entry.radius*info.radius/physical.radiusKm) :
-          info.artificial ? .095 : Math.max(.067,body.entry.radius*info.radius/physical.radiusKm*.79);
+          relativeRadius(body,info);
       group.scale.setScalar(fromEarth ? body.entry.radius*info.radius/physical.radiusKm : radius);
       if(haze) {
         haze.visible=tracked===info.id && !exact;
@@ -398,6 +406,15 @@ export function createObservedOrbits(world, planets, assets, redraw, terrestrial
     prepare(id) {
       const item=entries.get(id);
       if(item && !(item.retryAt>performance.now()))detail(item);
+    },
+    companions(parent,stamp) {
+      const body=planets.get(parent),result=[];
+      for(const {info} of entries.values()) {
+        if(info.parent!==parent || !interpolateObserved(trajectories?.[info.id],stamp,vector))continue;
+        const position=toDisplay(body,vector,false,0).clone().sub(body.position).divideScalar(body.entry.radius);
+        result.push({id:info.id,artificial:info.artificial,position,radius:relativeRadius(body,info)/body.entry.radius});
+      }
+      return result;
     },
     series(id){return trajectories?.[id];},
     segmentEnd(id,stamp) {

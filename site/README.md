@@ -6,6 +6,7 @@
 
 - 首页默认跟随虚拟相机巡航。拖动地平线或用方向键改变机位，聚焦画布后按 Home 复位。右下角取景器可以隐藏界面，Esc 恢复。页脚数字是机位星下点和距地球参考球面的高度。
 - 进入[学习星图](https://wayless2025.github.io/kaoyan-study-journey/#star-chart)，拖动环绕，用滚轮或双指缩放。点学科可看近轨、成绩曲线和原图。途中可以改道、返回或跳过。
+- 抵达行星时，相机会按星历尝试把卫星和探测器一起纳入视野。拖动或缩放可接管镜头。标注会跟随天体，画外方向和行星遮挡单独标明。点名称追踪，按 Esc 回到原视角。火星还标出毅力号的公开驻点。近轨默认压缩间距，精确距离看数字，缩放比例可在「观测天体」中切换。
 - [近地回顾](https://wayless2025.github.io/kaoyan-study-journey/#orbit/english) 在地球旁自动展示国际空间站和哈勃。点击空间站回看某一天的日记、打卡和练习。点击哈勃对照同一年阅读一刷与二刷的答对题数。完整年份按四篇总数对比，其余仅比较两次都有记录的同篇阅读。模型特写和学习日期独立于天体坐标。
 - 模型旁的「随轨飞行」在当前星历有效时出现。也可以展开「观测天体」，分别选择国际空间站或哈勃。按住拖动改变视线，Home 复位，Esc 返回。加速档每秒模拟 120 秒，「看日出」以 5 倍速度预演日出前后。模拟期间改用参考云图。
 - [背诵航迹](https://wayless2025.github.io/kaoyan-study-journey/#orbit/trail)可以直接点选日期。浅蓝点代表英语打卡，暖金点代表当天包含政治。用滑杆逐条翻阅，也可以从[日志中继站](https://wayless2025.github.io/kaoyan-study-journey/#orbit/logs)按日期选诗、读原文。
@@ -75,6 +76,7 @@ npm run serve
 | `src/space/trail.js`、`src/journal.js` | 地球公转轨迹、打卡落点、按日期查看记录 |
 | `src/space/texture-slot.js`、`src/quality-menu.js` | 分级纹理替换与回收、实际分辨率显示 |
 | `src/texture-worker.js`、`src/space/decoder.js` | 在后台顺序解码大图，按原始像素网格转交显卡 |
+| `src/space/companion-view.js`、`src/space/locators.js` | 根据实时位置取景，判断遮挡并在视口内放置标记 |
 | `src/space/quality.js` | 计算硬件允许的原生像素比并记录帧间隔 |
 | `src/space/portraits.js` | 在同一 WebGL 画布中展示航天器特写，复用轨道模型 |
 | `src/orbit-stories.js`、`src/story-reader.js` | 按日期串联学习记录，按同卷同篇对照两轮阅读 |

@@ -20,6 +20,7 @@
       <canvas id="sky" tabindex="0" aria-label="三维星图，用方向键旋转，用加减键缩放"></canvas>
       <div class="cinema-shade" aria-hidden="true"></div>
       <div class="world-labels" id="world-labels"></div>
+      <div id="sky-neighbors" role="group" aria-label="周围的卫星与探测器" hidden></div>
       <div id="month-marks" aria-hidden="true"></div>
     </div>
     <header class="navigation">
@@ -85,6 +86,12 @@
       </div>
     </section>
     <section class="brief" id="brief" aria-labelledby="brief-title" hidden>
+      <div id="tracked-body" hidden>
+        <p class="eyebrow" id="tracked-type"></p>
+        <h2 id="tracked-name"></h2>
+        <p id="tracked-distance"></p>
+        <button type="button" class="quiet" id="track-back">结束追踪</button>
+      </div>
       <p id="brief-tag" class="eyebrow"></p>
       <h2 id="brief-title"></h2>
       <p id="brief-summary"></p>

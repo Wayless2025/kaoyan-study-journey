@@ -191,3 +191,29 @@ assert.equal(metrics.report().count,180);
 assert.equal(metrics.report().p95,110);
 assert.equal(nativeRatio(2,1280,720,[8192,8192]),2);
 console.log('核验原生像素比、WebGL 绘图区上限和独立帧计时');
+
+const {blocked,frameCompanions,phaseOf,subjectLens}=await import('../src/space/companion-view.js');
+const viewpoint=new Vector3(0,0,5);
+assert.ok(blocked(viewpoint,new Vector3(0,0,-1.1)));
+assert.ok(!blocked(viewpoint,new Vector3(0,0,1.1)));
+assert.ok(!blocked(viewpoint,new Vector3(2,0,-1)));
+assert.ok(!blocked(viewpoint,new Vector3(0,.95,0),new Vector3(0,1,0)));
+for(const [width,height] of [[1440,900],[390,844],[320,568],[844,390]]) {
+  const aspect=width/height;
+  const initial={yaw:.22,pitch:.44,zoom:1};
+  const position=new Vector3(4,-1,4);
+  const snapshot=position.clone();
+  const companions=[{id:'moon',radius:.272,position}];
+  const view=frameCompanions({id:'english',companions,solarAngle:0,aspect,height,fov:41,initial});
+  const lens=subjectLens('english',aspect);
+  const camera=new PerspectiveCamera(41,aspect,.01,100);
+  camera.position.setFromSphericalCoords(lens.range*view.zoom,Math.PI/2-view.pitch,view.yaw+phaseOf.english);
+  camera.setViewOffset(width,height,width*(lens.x+(view.shift??0)),height*lens.y,width,height);
+  camera.lookAt(0,0,0);
+  camera.updateMatrixWorld();
+  const screen=position.clone().project(camera);
+  assert.ok(position.equals(snapshot));
+  assert.ok(!blocked(camera.position,position));
+  assert.ok(Math.abs(screen.x)<1 && Math.abs(screen.y)<1 && Math.abs(screen.z)<1);
+}
+console.log('核验行星遮挡、土星极半径和横竖屏地月同框，取景不改变坐标');
