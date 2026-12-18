@@ -1103,7 +1103,6 @@ export function createWorlds(scene, textures, requestFrame, models, priority = '
       if(!sampleEarthFrame(earthFrame,stamp,rotation))alignSphere(rotation,rotationAngles('english',tdbFromUtc(stamp)));
     },
     projectionDate(id){return id==='english' ? bodies.get(id).cloudDate : id==='exam' ? bodies.get(id).solarDate : null;},
-    pickables: [...bodies.values()].map(({ globe }) => globe),
     load,
     update(days, elapsedDays, time, trueScale=0, localView=null, perspective=0, useRecentObservations=true, atlas=null, blend=0, anchor=null, chartVisibility=1) {
       const earth=bodies.get('english');

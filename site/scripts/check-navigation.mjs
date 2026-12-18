@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { textureSlot } from '../src/space/texture-slot.js';
+import {atlasPick,frontSurface} from '../src/space/selection.js';
 import { activity } from '../src/atlas-preview.js';
 import { Flight, pose } from '../src/space/flight.js';
 import { createHorizonCamera, positionAtlas } from '../src/space/compositions.js';
@@ -362,4 +363,27 @@ console.log('核验窄屏四目标同时定位，避让导航、档案与相邻�
   assert.equal(cut.last,'2026-12-07');
   assert.deepEqual(activity(rows,'2026-11-01'),{count:0,weeks:[]});
   console.log('核验星图周分布、无日期记录、零分、时间截点及跨周空档');
+}
+
+{
+  const camera=new PerspectiveCamera(41,1,.05,100);
+  camera.position.z=10;
+  camera.updateMatrixWorld();
+  const ray={origin:camera.position,direction:new Vector3(0,0,-1)};
+  const body={position:new Vector3(),entry:{id:'test',radius:1},pole:new Vector3(0,1,0),group:{visible:true,scale:{x:1}}};
+  const bodies=[body];
+  const surface=frontSurface(ray,bodies);
+  close(surface.distance,9);
+  const markers=[{id:'back',visible:true,position:new Vector3(0,0,-2)},
+    {id:'front',visible:true,position:new Vector3(.009,0,2)}];
+  const pick=touch=>atlasPick(markers,camera,ray,{x:0,y:0},1000,1000,surface,touch);
+  assert.equal(pick(false),'front');
+  assert.equal(pick(true),'test');
+  markers[1].visible=false;
+  assert.equal(pick(false),'test');
+  ray.origin.y=.94;
+  assert.equal(frontSurface(ray,bodies).id,'test');
+  body.entry.rings=true;
+  assert.equal(frontSurface(ray,bodies).id,null);
+  console.log('核验前景记录点、行星背面遮挡、触屏优先级与土星极区拾取');
 }

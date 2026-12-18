@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ephemerisAt, byPlanet, catalog, createTextureCache, createWorlds, orbitalPath } from './worlds.js';
 import { createOrbitalPass } from './orbital-pass.js';
 import { createTrail } from './trail.js';
+import { atlasPick, frontSurface } from './selection.js';
 import { atlasLabel } from './atlas-labels.js';
 import { createSolarOptics } from './solar-optics.js';
 import { createSunrise } from './sunrise.js';
@@ -698,16 +699,13 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
     }
     const nearby=locators.pick(event.clientX-rect.left,event.clientY-rect.top,event.pointerType==='touch');
     if(nearby)return 'observer/'+nearby;
-    const planet=raycaster.intersectObjects(planets.pickables,false)[0];
+    const surface=frontSurface(raycaster.ray,planets.bodies);
     if (active==='map') {
       if (scaleBlend<.2) {
-        const id=planet?.object.userData.body;
-        if(id && (!byPlanet.get(id)?.marker || mapMode==='study'))return id;
-        if(studyMarkers)for(const id of guides.keys()) {
-          const nearest=satellites.pick(raycaster.ray,id,controller.position.distanceTo(controller.target)*.0065,Infinity);
-          if(nearest)return nearest;
+        if(studyMarkers && mapMode==='study') {
+          return atlasPick(satellites.bodies,camera,raycaster.ray,mouse,width,height,surface,event.pointerType==='touch');
         }
-        return null;
+        return surface.id;
       }
       let nearest, threshold=26**2;
       for(const {entry,position} of markerBodies) {
@@ -720,7 +718,7 @@ export function startSpace({canvas, portraits, finder, onTrack, labels, checkins
       return nearest;
     }
     const parent=satellites.bodies.get(active)?.parent.entry.id ?? active;
-    return satellites.pick(raycaster.ray,parent,controller.position.distanceTo(controller.target)*(mobile.matches ? .031 : .014),planet?.distance ?? Infinity);
+    return satellites.pick(raycaster.ray,parent,controller.position.distanceTo(controller.target)*(mobile.matches ? .031 : .014),surface.distance);
   }
 
   function reportHover(id,event) {

@@ -96,13 +96,17 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
     }));
     dots.material.onBeforeCompile=(shader)=>{
       shader.vertexShader=`attribute float glyph;\n varying float mark;\n${shader.vertexShader}`.replace('gl_PointSize = size;',
-        'mark = glyph;\n gl_PointSize = size * (glyph > 2.5 ? 1.5 : glyph > .5 ? 1.20 : 1.);');
+        'mark = glyph;\n gl_PointSize = size * (glyph < -.5 ? 4.8 : glyph > 2.5 ? 1.5 : glyph > .5 ? 1.20 : 1.);');
       shader.fragmentShader=`varying float mark;\n${shader.fragmentShader}`;
       shader.fragmentShader=shader.fragmentShader.replace('#include <alphatest_fragment>',
         `#include <alphatest_fragment>
         vec2 edge = abs(gl_PointCoord-.5);
         float shape = mark > 2.5 ? (edge.x+edge.y)*1.12 : mark > .5 && mark < 1.5 ? max(edge.x,edge.y)*1.17 : length(edge);
-        diffuseColor.a *= 1.-smoothstep(.30,.52,shape);`);
+        if(mark<-.5) {
+          float r=length(edge);
+          float circle=1.-smoothstep(.023,.084,abs(r-.395));
+          diffuseColor=vec4(1.,.848,.618,max(circle,.98-smoothstep(.08,.155,r)));
+        } else diffuseColor.a *= 1.-smoothstep(.30,.52,shape);`);
     };
     dots.visible=false;
     dots.frustumCulled=false;
@@ -167,7 +171,7 @@ export function createStudyMarkers(world,planets,records,models,requestFrame) {
         }
         dots.geometry.attributes.position.setXYZ(count,position.x,position.y,position.z);
         dots.geometry.attributes.color.setXYZ(count,tint.r,tint.g,tint.b);
-        dots.geometry.attributes.glyph.setX(count++,atlasBlend>.35 ? item.glyph : 0);
+        dots.geometry.attributes.glyph.setX(count++,item===hovered ? -1 : atlasBlend>.35 ? item.glyph : 0);
       }
       dots.visible=count>0;
       dots.material.size=near || highlighted===id ? 3.7 : 2.65;
