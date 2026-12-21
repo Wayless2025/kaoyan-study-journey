@@ -51,25 +51,57 @@ function actualValues(value, item) {
     .map((kind) => numeric(value[kind], key, kind, kind === 'place'));
 }
 
+// Score-only extract verified on 2026-12-21. The sealed files also contain rankings.
+const scores = {
+  "chatgpt": {
+    "politics": 67,
+    "english": 73,
+    "math": 116,
+    "cs": 126,
+    "total": 382
+  },
+  "hexagram": {
+    "politics": 74,
+    "english": 76,
+    "math": 127,
+    "cs": 121,
+    "total": 398
+  },
+  "coins": {
+    "politics": 69,
+    "english": 81,
+    "math": 112,
+    "cs": 136,
+    "total": 398
+  }
+};
+
 function publicStage(stage, sealedOn, chatgpt) {
   const { id, title, trigger, items } = stage;
   const codex = checkedSeal(id, stage, sealedOn);
   const screenshot = checkedSeal(id, chatgpt.stages[id], chatgpt.sealedOn, chatgpt.agreedOn);
   const publicStage = { id, title, trigger, seals: { chatgpt: screenshot.seal, codex: codex.seal } };
-  if (!codex.predictions && !screenshot.predictions) return publicStage;
+  if (id !== 'preliminary' && !codex.predictions && !screenshot.predictions) return publicStage;
 
   const actual = stage.actual ?? stage.reveal?.actual ?? {};
   const entries = id === 'ranking' ? [...items, { key: 'admission', label: '最终录取结果', unit: 'result' }] : items;
   const rows = entries.map((item) => {
     const { key, label, unit } = item;
+    const preview = id === 'preliminary' && unit === 'score';
+    function projected(method, sealed, type) {
+      const revealed = method === 'chatgpt' ? screenshot.predictions : codex.predictions;
+      if (preview && revealed && sealed !== scores[method][key]) throw new Error('估分与封存原件不符');
+      if (!revealed && !preview) return null;
+      return numeric(sealed ?? scores[method][key], key, type);
+    }
     const gpt = screenshot.predictions?.[key];
     if (unit === 'result' && screenshot.predictions && gpt !== '拟录取') {
       throw new Error('截图中的录取预测无效');
     }
-    const chatgptValue = !screenshot.predictions ? null :
-      unit === 'result' ? { value: gpt, unit } : numeric(gpt, key, unit === 'percent' ? 'place' : unit);
-    const codexValue = (method) => !codex.predictions || unit === 'result' ? null :
-      numeric(codex.predictions[method]?.[key], key, unit);
+    const chatgptValue = unit === 'result' ? (gpt ? { value: gpt, unit } : null)
+      : projected('chatgpt', gpt, unit === 'percent' ? 'place' : unit);
+    const codexValue = (method) => unit === 'result' ? null :
+      projected(method, codex.predictions?.[method]?.[key], unit);
     return {
       key, label, chatgpt: chatgptValue, hexagram: codexValue('hexagram'), coins: codexValue('coins'),
       actual: actualValues(actual[key], item),

@@ -41,6 +41,7 @@ function comparison(rows, seals, preliminary) {
   const body = table.createTBody();
   for (const record of rows) {
     const row = body.insertRow();
+    if (record.key === 'total') row.className = 'forecast-total';
     const name = el('th', record.label);
     name.scope = 'row';
     row.append(name);
@@ -89,10 +90,11 @@ function stagePanel({ id, title, trigger, seals, rows }) {
   const section = el('section', '', 'forecast-stage');
   const heading = el('header', '', 'forecast-stage-title');
   const released = Object.values(seals).filter(({ releasedOn }) => releasedOn);
-  const status = ['已封存', '部分揭晓', '已揭晓'][released.length];
+  const preview = id === 'preliminary' && !released.length;
+  const status = preview ? '预测分数已公开' : ['已封存', '部分揭晓', '已揭晓'][released.length];
   heading.append(el('h3', title), el('span', status, 'forecast-state'));
   const date = released.map(({ releasedOn }) => releasedOn).sort().at(-1);
-  section.append(heading, el('p', date ? `${date} 揭晓` : trigger, 'forecast-muted'));
+  section.append(heading, el('p', preview ? '2026.12.21 · 仅公开预测分数，初试排名待放榜后揭晓。' : date ? `${date} 揭晓` : trigger, 'forecast-muted'));
   if (rows) section.append(comparison(rows, seals, id === 'preliminary'));
   section.append(proofPanel(seals, id));
   return section;

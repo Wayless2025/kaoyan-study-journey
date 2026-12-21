@@ -32,6 +32,9 @@
 .forecast-comparison table { border-collapse: collapse; width: 100%; min-width: 28rem; font-variant-numeric: tabular-nums; font-size: .865rem; }
 .forecast-comparison :is(th, td) { border-bottom: 1px solid var(--line); text-align: left; padding: .46rem .45rem .46rem 0; font-weight: 400; }
 .forecast-comparison th { color: var(--paper); font-weight: 550; }
+.forecast-hero a { color:var(--data); white-space:nowrap; }
+.forecast-comparison tbody tr.forecast-total { color:var(--accent); }
+.forecast-comparison th:first-child { position:sticky; left:0; background:#111925; }
 .forecast-comparison small { display: block; color: var(--dim); font-weight: 400; }
 .estimate-body { padding:1rem 1.2rem; border:1px solid var(--rule); background:linear-gradient(110deg,#202b38,#111925); }
 .estimate-body dl { display:grid; grid-template-columns:1.35fr repeat(4,1fr); align-items:center; margin:0; text-align:center; }
