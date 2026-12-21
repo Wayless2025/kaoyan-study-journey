@@ -143,9 +143,15 @@ export class Archive {
     const grade=el('p',record.score==null ? (learningRecord(record) ? '学习记录' : '成绩未记录') : score(record),'plate-score');
     const originals=el('section','','record-originals');
     originals.append(el('h3',learningRecord(record) ? '归档图片' : '试卷原图'),this.gallery(record,true));
-    plate.append(grade,facts(record),originals,this.recordTools(record));
+    const personal=record.kind==='历程记录';
+    if(personal && record.originalTitle) {
+      const prose=el('p',record.originalTitle,'entry-prose');
+      prose.style.whiteSpace='pre-wrap';
+      plate.append(prose);
+    } else plate.append(grade);
+    plate.append(facts(record),originals,this.recordTools(record));
     if(record.notes) plate.append(el('p',record.notes,'entry-prose'));
-    if(record.originalTitle) {
+    if(!personal && record.originalTitle) {
       const original=el('details');
       original.append(el('summary','原标题'),el('p',record.originalTitle));
       plate.append(original);
@@ -381,7 +387,7 @@ export class Archive {
 
   recordTools(record) {
     const tools=el('div','','archive-tools');
-    tools.append(link('原图目录',record.folder));
+    tools.append(link(record.kind==='历程记录' ? '历程原文' : '原图目录',record.folder));
     if(record.source) tools.append(link('抖音原作品',record.source));
     if(hasWaypoint(record)) {
       const locate=el('button','定位学习标记','quiet'); locate.type='button';

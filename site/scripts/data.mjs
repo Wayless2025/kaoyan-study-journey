@@ -62,7 +62,7 @@ function normalize(record) {
     orbitGroup, date: record.published_at?.slice(0, 10) || '', publishedAt: record.published_at || '',
     examDate: record.exam_date?.slice(0, 10) || '', time: record.minutes ?? null, notes: record.notes ?? null,
     source: record.source,
-    folder: workUrl(record.folder === '.' ? '' : record.folder),
+    folder: record.kind==='历程记录' ? archiveUrl('历程记录.md') : workUrl(record.folder === '.' ? '' : record.folder),
     images: (record.images ?? []).filter(({file}) => file).map(({ file, available, bytes }) =>
       ({file, src: `${raw}/${pathUrl(file)}`, link: archiveUrl(file), available, bytes})),
   };
