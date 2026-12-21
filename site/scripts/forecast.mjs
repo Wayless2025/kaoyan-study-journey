@@ -71,7 +71,7 @@ function publicStage(stage, sealedOn, chatgpt) {
     const codexValue = (method) => !codex.predictions || unit === 'result' ? null :
       numeric(codex.predictions[method]?.[key], key, unit);
     return {
-      label, chatgpt: chatgptValue, hexagram: codexValue('hexagram'), coins: codexValue('coins'),
+      key, label, chatgpt: chatgptValue, hexagram: codexValue('hexagram'), coins: codexValue('coins'),
       actual: actualValues(actual[key], item),
     };
   });

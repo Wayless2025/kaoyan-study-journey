@@ -33,6 +33,21 @@
 .forecast-comparison :is(th, td) { border-bottom: 1px solid var(--line); text-align: left; padding: .46rem .45rem .46rem 0; font-weight: 400; }
 .forecast-comparison th { color: var(--paper); font-weight: 550; }
 .forecast-comparison small { display: block; color: var(--dim); font-weight: 400; }
+.estimate-body { padding:1rem 1.2rem; border:1px solid var(--rule); background:linear-gradient(110deg,#202b38,#111925); }
+.estimate-body dl { display:grid; grid-template-columns:1.35fr repeat(4,1fr); align-items:center; margin:0; text-align:center; }
+.estimate-body dt,.estimate-body p { font-size:.83rem; color:var(--dim); }
+.estimate-body dd { margin:0; font:500 1.55rem/1.4 var(--display); font-variant-numeric:tabular-nums; }
+.estimate-body dl div:first-child { text-align:left; border-right:1px solid var(--rule); }
+.estimate-body dl div:first-child dd { font-size:2.75rem; color:var(--accent); }
+.estimate-body p { display:flex; flex-wrap:wrap; justify-content:space-between; margin:.75rem 0 0; padding-top:.7rem; border-top:1px solid var(--rule); }
+.estimate-body a { color:var(--data); }
+@media(max-width:520px) {
+  .estimate-body { padding:.85rem; }
+  .estimate-body dl { grid-template-columns:repeat(4,1fr); }
+  .estimate-body dl div:first-child { grid-column:1/-1; border:0; display:flex; align-items:baseline; gap:.75rem; margin-bottom:.55rem; }
+  .estimate-body dd { font-size:1.25rem; }
+  .estimate-body p { font-size:.75rem; }
+}
 .forecast-rules { padding: 0 0 2rem; color: var(--data); font-size: .88rem; }
 @media (max-width: 680px) {
   .forecast-main, .forecast-navigation { width: calc(100% - 1.9rem); }

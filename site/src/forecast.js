@@ -20,13 +20,19 @@ function difference(prediction, actual) {
   return distance ? `差 ${distance} ${unit}` : '与实际一致';
 }
 
-function comparison(rows, seals) {
+function comparison(rows, seals, preliminary) {
+  const estimates = new Map();
+  if (preliminary) {
+    for (const item of document.querySelectorAll('#estimate [data-key]')) {
+      estimates.set(item.dataset.key, { unit:'score', value:Number(item.querySelector('dd').textContent) });
+    }
+  }
   const wrapper = el('div', '', 'forecast-comparison');
   wrapper.tabIndex = 0;
   wrapper.setAttribute('aria-label', '预测与实际结果对照');
   const table = el('table');
   const header = table.createTHead().insertRow();
-  for (const [label, method] of [['项目'], ...columns.map((column) => column.slice(1)), ['实际结果']]) {
+  for (const [label, method] of [['项目'], ...columns.map((column) => column.slice(1)), ...(preliminary ? [['本人','考后估分']] : []), ['实际结果']]) {
     const cell = el('th', label);
     cell.scope = 'col';
     if (method) cell.append(el('small', method));
@@ -47,6 +53,13 @@ function comparison(rows, seals) {
         const gap = difference(value, record.actual);
         if (gap) cell.append(el('small', gap));
       }
+    }
+    if (preliminary) {
+      const value = estimates.get(record.key);
+      const cell = row.insertCell();
+      cell.textContent = value ? format(value) : '—';
+      const gap = value && difference(value, record.actual);
+      if (gap) cell.append(el('small', gap));
     }
     row.insertCell().textContent = record.actual.map(format).join(' · ') || '暂无数据';
   }
@@ -80,7 +93,7 @@ function stagePanel({ id, title, trigger, seals, rows }) {
   heading.append(el('h3', title), el('span', status, 'forecast-state'));
   const date = released.map(({ releasedOn }) => releasedOn).sort().at(-1);
   section.append(heading, el('p', date ? `${date} 揭晓` : trigger, 'forecast-muted'));
-  if (rows) section.append(comparison(rows, seals));
+  if (rows) section.append(comparison(rows, seals, id === 'preliminary'));
   section.append(proofPanel(seals, id));
   return section;
 }
